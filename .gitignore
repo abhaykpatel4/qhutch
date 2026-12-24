@@ -1,0 +1,16 @@
+# Personal files: never publish
+CLAUDE.local.md
+*roadmap*.md
+*.password
+.env*
+*.db
+*.jsonl
+*.xlsx
+*.csv
+.claude/
+
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec

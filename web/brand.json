@@ -1,0 +1,5 @@
+{
+  "name": "QHutch",
+  "slug": "qhutch",
+  "tagline": "A local SQL workbench for Trino"
+}

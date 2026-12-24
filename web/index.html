@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="studio-token" content="__TOKEN__">
+<meta name="app-name" content="__NAME__">
+<meta name="description" content="__TAGLINE__">
+<title>__NAME__</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/vendor/monaco.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <span id="brand" title="__TAGLINE__"><img src="/icon.svg" alt="" width="24" height="24">__NAME__</span>
+    <button id="conn" class="chip" title="Connection"></button>
+    <label class="mini">Catalog <input id="catalog" list="dl-cat" spellcheck="false"></label>
+    <label class="mini">Schema <input id="schema" list="dl-sch" spellcheck="false"></label>
+    <datalist id="dl-cat"></datalist><datalist id="dl-sch"></datalist>
+    <span class="grow"></span>
+    <label class="mini">Fetch <select id="cap">
+      <option value="1000">1,000 rows</option><option value="10000">10,000 rows</option>
+      <option value="100000">100,000 rows</option><option value="1000000">1,000,000 rows</option><option value="0">All rows</option></select></label>
+    <button id="btn-format" class="quiet">Format</button>
+    <button id="btn-save" class="quiet">Save</button>
+    <button id="btn-claude" class="quiet">Claude</button>
+    <button id="btn-settings" class="quiet">Settings</button>
+    <button id="btn-stop" class="stop" hidden>Kill query</button>
+    <button id="btn-run" class="primary">Run</button>
+  </header>
+  <main id="body">
+    <aside id="side">
+      <nav id="side-tabs" role="tablist"></nav>
+      <input id="side-find" type="search" placeholder="Filter" spellcheck="false">
+      <div id="side-body"></div>
+    </aside>
+    <div class="split v" data-split="side"></div>
+    <section id="work">
+      <div id="tabs" role="tablist"></div>
+      <div id="editor"></div>
+      <div class="split h" data-split="results"></div>
+      <div id="results"></div>
+    </section>
+    <div class="split v" data-split="claude" id="claude-split" hidden></div>
+    <aside id="claude" hidden></aside>
+  </main>
+</div>
+<div id="toasts" role="status"></div>
+<script src="/vendor/monaco.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+"""End-to-end check of the server against the mock. Run: python tests/test_smoke.py"""
+import csv, io, json, os, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request, zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+home = tempfile.mkdtemp()
+
+
+def free_port():  # so the tests can run while a copy of the app is open
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return str(s.getsockname()[1])
+
+
+MOCK, APP = free_port(), free_port()
+env = {**os.environ, "QHUTCH_HOME": home}
+mock = subprocess.Popen([sys.executable, ROOT / "tests/mock_trino.py", MOCK])
+app = subprocess.Popen([sys.executable, ROOT / "app.py", "--port", APP, "--no-browser"], env=env, stdout=subprocess.DEVNULL)
+op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+try:
+    for _ in range(50):
+        try:
+            info = json.loads(Path(home, "server.json").read_text()); break
+        except (OSError, ValueError):
+            time.sleep(0.1)
+    base = f"http://127.0.0.1:{info['port']}"
+
+    def api(path, body=None, token=info["token"]):
+        r = urllib.request.Request(base + "/api/" + path, json.dumps(body or {}).encode(), {"X-Studio-Token": token})
+        return json.loads(op.open(r).read())
+
+    def run(sql, cap=None):
+        rid = api("run", {"tab": "t1", "statements": [{"sql": sql}], "cap": cap})["runs"][0]
+        while True:
+            s = api("run/status", {"ids": [rid]})["runs"][0]
+            if s["state"] not in ("waiting", "running"):
+                return s
+            time.sleep(0.05)
+
+    try:
+        api("state", token="wrong"); raise SystemExit("token not checked")
+    except urllib.error.HTTPError as e:
+        assert e.code == 403
+    api("profile/save", {"profile": {"url": f"http://127.0.0.1:{MOCK}", "user": "me", "auth": "none", "catalog": "hive"}})
+    s = run("SELECT * FROM hive.sales.x WHERE dt = 1")
+    assert (s["state"], s["nrows"]) == ("finished", 40), s
+    seen = json.loads(op.open(f"http://127.0.0.1:{MOCK}/seen").read())
+    assert seen["X-Trino-Source"] == "qhutch" and seen["X-Trino-User"] == "me" and seen["X-Trino-Catalog"] == "hive"
+    rows = api("run/rows", {"id": s["id"], "sort": 2, "desc": True})["rows"]
+    assert rows[0][2] == "49.50" and isinstance(rows[0][0], str), rows[0]  # long ids keep every digit
+    assert api("run/rows", {"id": s["id"], "find": "u7@"})["total"] == 4
+    assert api("run/profile", {"id": s["id"]})["columns"][1]["nulls"] == 4
+    for fmt in ("csv", "xlsx"):
+        data = op.open(base + api("run/export", {"id": s["id"], "format": fmt})["url"]).read()
+        if fmt == "csv":
+            assert len(list(csv.reader(io.StringIO(data.decode("utf-8-sig"))))) == 41
+        else:
+            assert b"9007199254741003" in zipfile.ZipFile(io.BytesIO(data)).read("xl/worksheets/sheet1.xml")
+    s = run("SELECT 1", cap=15)
+    assert s["nrows"] == 15 and s["capped"]
+    s = run("SELECT boom")
+    assert s["state"] == "failed" and s["error"]["line"] == 1
+    # Kill ends the query on the cluster at once, not only in the app
+    rid = api("run", {"tab": "t3", "statements": [{"sql": "SELECT slow"}, {"sql": "SELECT 2"}]})["runs"]
+    look = lambda: api("run/status", {"ids": rid})["runs"]
+    while look()[0]["nrows"] < 10:
+        time.sleep(0.05)
+    t0 = time.time()
+    api("run/cancel", {"ids": rid})
+    while any(x["state"] in ("waiting", "running") for x in look()):
+        time.sleep(0.05)
+    a, b = look()
+    assert (a["state"], a["killed"], b["state"]) == ("cancelled", True, "skipped") and time.time() - t0 < 2, (a, b)
+    assert a["qid"] in json.loads(op.open(f"http://127.0.0.1:{MOCK}/seen").read())["killed"]
+    # saved queries keep a project and notes; saving the SQL again leaves them alone
+    i = api("saved/put", {"title": "T", "sql": "SELECT 1", "project": " Loans ", "notes": "n"})["id"]
+    api("saved/put", {"id": i, "title": "T", "sql": "SELECT 2"})
+    x = api("saved")["items"][0]
+    assert (x["sql"], x["project"], x["notes"]) == ("SELECT 2", "Loans", "n"), x
+    # clearing the catalog and schema goes back to the connection's own
+    head = lambda: json.loads(op.open(f"http://127.0.0.1:{MOCK}/seen").read())
+    for cat, sch, want in (("system", "runtime", ("system", "runtime")), ("", "", ("hive", None))):
+        rid = api("run", {"tab": "t2", "statements": [{"sql": "SELECT 1"}], "catalog": cat, "schema": sch})["runs"][0]
+        while api("run/status", {"ids": [rid]})["runs"][0]["state"] in ("waiting", "running"):
+            time.sleep(0.05)
+        assert (head().get("X-Trino-Catalog"), head().get("X-Trino-Schema")) == want, head()
+    # a rejected login is tried once, not again by every lookup, or the account could lock
+    api("profile/save", {"profile": {"url": f"http://127.0.0.1:{MOCK}", "user": "me", "auth": "jwt"}, "secret": "wrong"})
+    for _ in range(3):
+        assert run("SELECT 1")["error"]["login"]
+    assert head()["rejected"] == 1, head()
+    # Google / company sign-in: the page is told where to sign in, then the query carries on by itself
+    api("profile/save", {"profile": {"url": f"http://127.0.0.1:{MOCK}", "user": "sso", "auth": "browser"}})
+    seq = api("events", {"after": 0})["seq"]
+    s = run("SELECT 1")
+    assert s["state"] == "finished", s
+    kinds = {e["kind"]: e["data"] for e in api("events", {"after": seq})["events"]}
+    assert kinds["login"]["url"] == "https://login.invalid/start" and kinds["login_done"]["ok"], kinds
+    assert b"good" not in Path(home, "studio.db").read_bytes() or sys.platform != "win32"  # the token is stored encrypted
+    # password must never travel over plain http
+    api("profile/save", {"profile": {"url": f"http://127.0.0.1:{MOCK}", "user": "me", "auth": "password"}, "secret": "x"})
+    assert "https" in run("SELECT 1")["error"]["message"]
+    msgs = "\n".join(json.dumps(m) for m in [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "list_tabs", "arguments": {}}}]) + "\n"
+    out = subprocess.run([sys.executable, ROOT / "app.py", "--mcp"], input=msgs, capture_output=True, text=True, env=env).stdout.splitlines()
+    assert len(json.loads(out[1])["result"]["tools"]) == 9 and not json.loads(out[2])["result"]["isError"]
+    print("All checks passed")
+finally:
+    app.terminate(); mock.terminate(); app.wait(); mock.wait()

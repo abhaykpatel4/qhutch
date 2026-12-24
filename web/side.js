@@ -1,0 +1,139 @@
+// Left panel: table browser, history, saved queries and the query base.
+import { $, h, api, toast, ask, menu, num, dur, debounce, copy } from './lib.js';
+import { app, tab, profile } from './state.js';
+import { meta } from './sql.js';
+
+const VIEWS = [['tables', 'Tables'], ['history', 'History'], ['saved', 'Saved'], ['base', 'Queries']];
+let view = localStorage.side || 'tables', turn = 0;
+const open = new Set();
+
+export function init() {
+  $('#side-find').addEventListener('input', debounce(show, 180));
+  show();
+}
+export function show(v) {
+  if (typeof v === 'string') { view = localStorage.side = v; $('#side-find').value = ''; }
+  $('#side-tabs').replaceChildren(...VIEWS.map(([id, label]) => h('button', { role: 'tab', 'aria-selected': String(id === view), onclick: () => show(id) }, label)));
+  $('#side-find').placeholder = { tables: 'Find a table', history: 'Search past runs', saved: 'Filter saved queries', base: 'Search your queries' }[view];
+  return ({ tables, history, saved, base })[view]($('#side-find').value.trim(), ++turn).catch(e => empty(e.message, ['Try again', () => show()]));
+}
+export const refresh = v => { if (v === view) show(); };
+const fill = (...k) => $('#side-body').replaceChildren(...k.flat());
+const empty = (text, btn) => fill(h('div', { class: 'empty' }, text, btn ? h('div', {}, h('button', { class: 'plain', onclick: btn[1] }, btn[0])) : null));
+
+// --- tables
+const q = n => /^[a-z_]\w*$/i.test(n) ? n : `"${n}"`;
+const press = f => ({ onclick: f, tabIndex: 0, onkeydown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); f(e); } } });
+const act = (label, title, f) => h('button', { class: 'act', title, onclick: e => { e.stopPropagation(); f(e); } }, label);
+
+async function tables(find, me) {
+  if (!profile()) return empty('Connect to Trino to browse tables.', ['Set up connection', () => app.openSettings('connections')]);
+  if (find) {
+    const w = find.toLowerCase().split(/\s+/);
+    const hit = meta.tables.filter(t => w.every(x => t.name.toLowerCase().includes(x))).slice(0, 300);
+    if (!hit.length) return empty('No match among the tables loaded so far. Open a schema below to load its tables, then search again.', ['Browse schemas', () => { $('#side-find').value = ''; show(); }]);
+    return fill(hit.map(t => tableNode(t.name, 0, t.name, t.uses)));
+  }
+  const out = [], used = meta.tables.filter(t => t.uses).slice(0, 12);
+  if (used.length) out.push(head('Often used'), ...used.map(t => tableNode(t.name, 0, t.name, t.uses)), head('All catalogs'));
+  const slot = h('div', {}, h('div', { class: 'empty' }, 'Loading catalogs…'));
+  fill(...out, slot);
+  try {
+    const cats = await meta.get('catalogs', '', { interactive: true });
+    if (me === turn) slot.replaceChildren(...cats.map(c => branch(c, 0, c, 'schemas', s => branch(s, 1, `${c}.${s}`, 'tables', t => tableNode(`${c}.${s}.${t}`, 2, t)))));
+  } catch (e) {
+    slot.replaceChildren(h('div', { class: 'empty' }, e.message, h('div', {}, h('button', { class: 'plain', onclick: () => show() }, 'Try again'))));
+  }
+}
+const head = t => h('div', { class: 'soft', style: 'padding:8px 10px 3px;font-size:12px;font-weight:650' }, t);
+
+/** A node whose children load the first time it opens. */
+function branch(label, depth, path, kind, child, extra = {}) {
+  const kids = h('div', { hidden: true }), tw = h('span', { class: 'tw' }, '▸');
+  let loaded = false;
+  const load = async fresh => {
+    loaded = true;
+    kids.replaceChildren(h('div', { class: 'soft', style: `padding:2px 8px 2px ${26 + depth * 14}px` }, 'Loading…'));
+    try {
+      const items = await meta.get(kind, path, { interactive: true, ...(fresh ? { refresh: true } : {}) });
+      kids.replaceChildren(...(items.length ? items.map(child) : [h('div', { class: 'soft', style: `padding:2px 8px 2px ${26 + depth * 14}px` }, 'Nothing here')]));
+      if (kind === 'tables') meta.loadTables().catch(() => {});
+    } catch (e) {
+      loaded = false;
+      kids.replaceChildren(h('div', { class: 'bad', style: `padding:2px 8px 4px ${26 + depth * 14}px` }, e.message));
+    }
+  };
+  const set = on => { kids.hidden = !on; tw.textContent = on ? '▾' : '▸'; on ? open.add(path) : open.delete(path); if (on && !loaded) load(); };
+  const node = h('div', { class: 'node', title: extra.title || path, style: `padding-left:${8 + depth * 14}px`, ...press(() => set(kids.hidden)) },
+    tw, h('span', { class: 't' }, label), extra.note ? h('span', { class: 'ty' }, extra.note) : null, extra.acts || null, act('↻', 'Reload from Trino', () => { set(true); load(true); }));
+  if (open.has(path)) set(true);
+  return h('div', {}, node, kids);
+}
+function tableNode(name, depth, label, uses) {
+  const full = name.split('.').length === 2 && meta.catalog ? `${meta.catalog}.${name}` : name;
+  return branch(label, depth, full, 'columns', c => h('div', { class: 'node', style: `padding-left:${26 + depth * 14}px`, title: `${c.name} ${c.type}${c.comment ? '\n' + c.comment : ''}\nClick to insert`, ...press(() => app.insert(q(c.name))) },
+    h('span', { class: 't' }, c.name), h('span', { class: 'ty' }, c.type + (c.part ? ' · partition' : ''))),
+  { title: name + (uses ? `\nUsed ${uses} times in your queries` : ''), acts: [act('Insert', 'Insert the name at the cursor', () => app.insert(name.split('.').map(q).join('.'))), act('Preview', 'Open a preview query', () => preview(full))] });
+}
+async function preview(name) {
+  let where = '';
+  try {
+    const parts = app.partCols(), p = (await meta.get('columns', name, { interactive: true })).find(c => c.part || parts.includes(c.name.toLowerCase()));
+    if (p) {
+      const day = "current_date - interval '1' day";
+      const v = /^date/.test(p.type) ? day : /^timestamp/.test(p.type) ? day : /int/.test(p.type) ? `cast(date_format(${day}, '%Y%m%d') as ${p.type})` : `cast(${day} as varchar)`;
+      where = `\n  WHERE ${q(p.name)} >= ${v}`;
+    }
+  } catch (e) { toast(e.message, true); }
+  app.openTab({ title: name.split('.').pop(), sql: `SELECT *\n  FROM ${name.split('.').map(q).join('.')}${where}\n  LIMIT 100` });
+}
+
+// --- lists
+const when = ts => { const d = new Date(ts * 1000), day = d.toDateString() === new Date().toDateString(); return d.toLocaleString('en-IN', day ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+const peek = sql => sql.replace(/\s+/g, ' ').slice(0, 220);
+
+async function history(find, me) {
+  const { items } = await api('history', { q: find });
+  if (me !== turn) return;
+  if (!items.length) return empty(find ? 'No past run matches.' : 'Every query you run is listed here.');
+  const cls = { finished: 'ok', failed: 'bad' };
+  fill(items.map(r => h('div', { class: 'item', title: r.error || 'Open in a new tab', ...press(() => app.openTab({ title: 'From history', sql: r.sql })) },
+    h('pre', {}, peek(r.sql)),
+    h('div', { class: 'meta' }, h('span', {}, when(r.ts)), h('span', { class: cls[r.state] || '' }, { finished: 'Finished', failed: 'Failed', cancelled: 'Stopped' }[r.state] || r.state), h('span', {}, dur(r.elapsed)), r.state === 'finished' ? h('span', {}, num(r.nrows) + ' rows') : null))));
+}
+async function saved(find, me) {
+  const { items } = await api('saved');
+  if (me !== turn) return;
+  const w = find.toLowerCase(), hit = items.filter(s => [s.title, s.project, s.notes, s.sql].join(' ').toLowerCase().includes(w));
+  if (!hit.length) return empty(items.length ? 'No saved query matches.' : 'Save a query to keep it here. Saved queries also feed your suggestions.');
+  const grouped = items.some(s => s.project);
+  let last = null;
+  fill(hit.flatMap(s => {
+    const p = s.project || 'No project', top = grouped && p !== last ? [head(p)] : [], sent = s.pushed ? JSON.parse(s.pushed) : null;
+    last = p;
+    return [...top, h('div', { class: 'item', title: s.notes || 'Open in a tab', ...press(() => app.openTab({ title: s.title, sql: s.sql, savedId: s.id })) },
+      h('b', {}, s.title), h('pre', {}, peek(s.sql)),
+      h('div', { class: 'meta' }, h('span', {}, when(s.ts)), sent ? h('a', { href: sent.link, target: '_blank', rel: 'noreferrer', style: 'color:var(--ok)', title: `Added on ${when(sent.ts)}`, onclick: e => e.stopPropagation() }, `In ${sent.tab}`) : null, h('span', { class: 'grow' }),
+        h('button', { class: 'link', 'aria-label': `More for ${s.title}`, onclick: e => { e.stopPropagation(); menu(e.currentTarget, [['Add to Google Sheet…', () => app.pushSaved(s)], ['Edit details…', () => details(s)], ['Delete', () => remove(s)]]); } }, 'More')))];
+  }));
+}
+async function details(s) {
+  const i = Object.fromEntries(['title', 'project', 'notes'].map(k => [k, h('input', { value: s[k] || '', 'aria-label': k })]));
+  const v = await ask('Edit details', h('div', { class: 'f', style: 'grid-template-columns:90px minmax(0,1fr)' }, h('label', {}, 'Name'), i.title, h('label', {}, 'Project'), i.project, h('label', {}, 'Notes'), i.notes), [['Cancel', null], ['Save', () => Object.fromEntries(Object.entries(i).map(([k, x]) => [k, x.value.trim()])), 'primary']]);
+  if (!v) return;
+  try { await api('saved/put', { id: s.id, sql: s.sql, ...v, title: v.title || s.title }); show(); } catch (e) { toast(e.message, true); }
+}
+async function remove(s) {
+  if (!await ask('Delete this saved query?', h('p', {}, `"${s.title}" will be removed from the app. Open tabs and Google Sheets keep their copy.`), [['Cancel', null], ['Delete', 'yes', 'primary']])) return;
+  try { await api('saved/delete', { id: s.id }); } catch (e) { return toast(e.message, true); }
+  app.tabs.forEach(t => { if (t.savedId === s.id) t.savedId = null; });
+  show();
+}
+async function base(find, me) {
+  const { items, total } = await api('base/search', { q: find });
+  if (me !== turn) return;
+  if (!items.length) return empty(total ? 'No query matches.' : 'Add a Google Sheet or a file of past queries to search them and get suggestions from them.', total ? null : ['Add queries', () => app.openSettings('base')]);
+  const src = Object.fromEntries(app.settings.sources.map(s => [s.id, s.name]));
+  fill(head(find ? items.length === 1 ? '1 match' : `${items.length}${items.length === 80 ? '+' : ''} matches` : `${num(total)} queries`), items.map(d => h('div', { class: 'item', title: 'Open in a new tab', ...press(() => app.openTab({ title: d.title.slice(0, 40) || 'From queries', sql: d.sql })), oncontextmenu: e => { e.preventDefault(); menu(e.currentTarget, [['Copy SQL', () => copy(d.sql)], ['Insert at cursor', () => app.insert(d.sql)]]); } },
+    d.title ? h('b', {}, d.title) : null, h('pre', {}, peek(d.sql)), h('div', { class: 'meta' }, src[d.source] || { history: 'History', saved: 'Saved' }[d.source] || d.source))));
+}

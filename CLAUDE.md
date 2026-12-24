@@ -1,0 +1,63 @@
+# QHutch: build brief
+
+A local SQL workbench for Trino, meant to be public on GitHub. A Python server runs on the user's PC; the browser shows the UI.
+Personal and company details belong in `CLAUDE.local.md` in the parent folder, outside this repository, never here.
+
+## Status
+
+Checked on Windows in December 2026 against the mocks in `tests/`.
+
+| Part | File | State |
+| --- | --- | --- |
+| Trino client, runs, column summary | `studio/trino.py` | Passes tests against the mock, including the browser sign-in exchange. A rejected login is not retried until Save and connect, so lookups can't lock the account. |
+| Settings, history, saved queries, encrypted secrets | `studio/store.py` | Passes tests. Windows password encryption (DPAPI) works. |
+| Download: CSV, TSV, Excel, JSON lines, Parquet | `studio/export.py` | CSV and Excel tested through the API. Parquet untested. |
+| HTTP server and API | `studio/server.py` | Main routes tested. |
+| SQL formatter in house style | `studio/formatter.py` | Works from the Format button. Returns the original if anything but spacing or case would change. |
+| Suggestions from past SQL | `studio/suggest.py` | Joins and next lines work in the editor. Tried on the real query sheet: about 2,600 statements indexed in 2 s. |
+| Google Sheets and file import | `studio/sheets.py` | Google sign-in and live sync work on a real sheet. |
+| Adding queries to a sheet | `studio/push.py`, `web/push.js` | Tested against a sheet in memory. Not yet run on a real sheet. |
+| Start with Windows, stop | `studio/startup.py` | Run key for the current user, off by default. Tested from source and as the .exe. |
+| Windows .exe and release | `packaging/`, `.github/workflows/release.yml` | One windowed file; no console, so output goes to `app.log` in the data folder. A `v*` tag builds and publishes it. |
+| Name, tagline, version | `web/brand.json`, `studio/brand.py` | One place to rename the app. |
+| Claude panel backend | `studio/claude.py` | Starts Claude Code; no answer seen yet because its sign-in had expired. |
+| Tools for Claude Desktop (MCP) | `studio/bridge.py` | Propose, approve and reject tried in the page. |
+| Start-up, tabs, editor, running, events | `web/app.js` | Works in the browser. |
+| Shared state and shortcut list | `web/state.js` | |
+| Results panel and virtual grid | `web/results.js`, `web/grid.js` | Works with 200,000 rows and 120 columns. Copying from the grid is untested. |
+| Tables, history, saved, query base | `web/side.js` | Works in the browser. |
+| Settings, Claude panel and diff | `web/settings.js`, `web/claude.js` | Work in the browser, apart from a real Claude answer. |
+| Trino language: colours, completion, ghost text | `web/sql.js` | Colours and completion work in the browser. Ghost text checked only through the API. |
+
+## Do next
+
+1. Phase 1 gate: sign in to the real server and check that results match another Trino client for the same query.
+2. Phase 2 gate: columns appear after a table alias on the real server, without slowing the editor.
+3. Phase 3: sync the query sheet, or import it as Excel, and check its usual joins are suggested. Still to build: query parameters (`{{start_date}}`).
+4. Phase 4 gate: with Claude Code signed in, fix a failed query and rerun it without leaving the app.
+5. Phase 5, not started: quick charts.
+
+## Learned while building
+
+- Trino offers both sign-ins: a 401 carries `Basic` and a `Bearer` challenge with `x_token_server`. So `password` and `browser` are both offered in Settings.
+- Never dispose a Monaco diff editor. It breaks tooltips shared with the main editor and leaves the suggestion list blank. `claude.js` keeps one and reuses it.
+- Apply a dialog's result on the click, not in its `close` event, which can arrive late.
+
+## Rules
+
+- Nothing personal in the project: no company addresses, sheet links, client IDs, emails or real table names, also not as defaults, placeholders or test data. Run `python tests/test_private.py` before every push.
+- Sheets: ask Google for read access only, and for edit access when the user first adds a query. Insert rows, never overwrite. Writes use a fresh connection, so a retry can't add a row twice.
+- Never write a password, token or user ID into code, logs, tests or this file. Secrets go through `Store.secret_set`.
+- The server listens on 127.0.0.1 only. Keep the host check and the `X-Studio-Token` check.
+- Claude never runs a query without approval in the app. `claudeReadsRows` is on by default (first 50 rows) and must have a visible switch.
+- Claude integration uses the installed Claude Code login, not an API key.
+- Python standard library only; `polars` stays optional.
+- Send integers above 2^53 to the page as text (`js_safe`), or transaction IDs lose digits.
+- House SQL style is `HOUSE_STYLE` in `studio/store.py`.
+
+## Commands
+
+- Start: `start.bat` or `python app.py`
+- Test: `python tests/test_smoke.py`, `python tests/test_push.py`, `python tests/test_startup.py`, `python tests/test_private.py`
+- Build the .exe: `packaging\build.bat`
+- User data: `~/.qhutch`, or `~/.trino-studio` for anyone who used the app under its first name
