@@ -35,6 +35,8 @@ Then add your Trino address under **Settings, Connections**. Sign in with a user
 
 Switch on **Settings, Start and stop, Start QHutch when I sign in to this computer**. It then runs in the background, ready at `http://127.0.0.1:8765`. It is off unless you switch it on. Put the app where it will stay first; if you move it later, switch the option on again.
 
+On Windows, the same page adds QHutch to the Start menu or the desktop. While the app runs, its icon is by the clock, perhaps behind the small arrow. Click it to open the page. Right-click it for the network address, the access code and **Quit QHutch**.
+
 Closing the browser tab doesn't stop the app. Use **Stop QHutch** on the same page.
 
 ## Connect Claude (optional)
@@ -82,6 +84,7 @@ Python standard library and plain JavaScript, with no build step.
 ```
 python tests/test_smoke.py     # server, against a stand-in for Trino
 python tests/test_push.py      # Google Sheets, against a sheet in memory
+python tests/test_tray.py      # Windows: the icon by the clock, Start menu and desktop icons
 python tests/test_lan.py       # access from other devices, and what must stay closed
 python tests/test_parquet.py   # Parquet files, read back with other tools if installed
 python tests/test_startup.py   # start at sign-in, and stop

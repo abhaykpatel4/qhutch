@@ -8,7 +8,7 @@ args = [a for a in sys.argv[1:] if a != "--net"]
 EXE = [str(Path(args[0]).resolve())] if args else [sys.executable, str(ROOT / "app.py")]
 WIN, MAC = sys.platform == "win32", sys.platform == "darwin"
 home, KEY, PORT = tempfile.mkdtemp(), f"QHutch test {os.getpid()}", 20000 + os.getpid() % 20000
-env = {**os.environ, "QHUTCH_HOME": home, "QHUTCH_STARTUP_NAME": KEY}
+env = {**os.environ, "QHUTCH_HOME": home, "QHUTCH_STARTUP_NAME": KEY, "QHUTCH_NO_TRAY": "1"}
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 if WIN:
     import winreg

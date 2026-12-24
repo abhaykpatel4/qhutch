@@ -13,7 +13,7 @@ def free_port():  # so the tests can run while a copy of the app is open
 
 
 MOCK, APP = free_port(), free_port()
-env = {**os.environ, "QHUTCH_HOME": home}
+env = {**os.environ, "QHUTCH_HOME": home, "QHUTCH_NO_TRAY": "1"}
 mock = subprocess.Popen([sys.executable, ROOT / "tests/mock_trino.py", MOCK])
 app = subprocess.Popen([sys.executable, ROOT / "app.py", "--port", APP, "--no-browser"], env=env, stdout=subprocess.DEVNULL)
 op = urllib.request.build_opener(urllib.request.ProxyHandler({}))

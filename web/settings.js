@@ -229,11 +229,14 @@ function start() {
     check(`Start ${APP} when I sign in to this computer`, u.on, set, 'It runs quietly in the background, without opening the browser. It does not connect to Trino until you open it.'),
     u.other ? h('p', { class: 'note' }, 'Another copy starts at sign-in now. Switch this on to use this copy instead: ', h('code', {}, u.other)) : null,
     h('p', { style: 'margin-top:12px' }, 'Bookmark ', h('a', { href: location.origin }, location.origin), ' to open it at any time.'),
+    app.shortcuts ? [h('h3', {}, 'Icons'), ...[['startMenu', 'In the Start menu', `Then press the Windows key and type ${APP}.`], ['desktop', 'On the desktop']].map(([kind, label, hint]) =>
+      h('p', { style: 'margin:6px 0' }, check(label, app.shortcuts[kind], async on => { try { app.shortcuts = await api('shortcut', { kind, on }); toast(on ? 'Icon added' : 'Icon removed'); } catch (e) { toast(e.message, true); } draw(); }, hint))),
+      h('p', { class: 'soft' }, `While ${APP} runs, its icon is also by the clock, perhaps behind the small arrow. Right-click it for the network address or to quit.`)] : null,
     h('h3', {}, 'Stop'), h('p', {}, 'Closing the browser tab leaves the app running, so your queries can finish.'),
     h('button', { class: 'plain', onclick: async () => {
       if (!await ask(`Stop ${APP}?`, h('p', {}, running ? 'Running queries will be killed. Your tabs are saved.' : 'Your tabs are saved.'), [['Cancel', null], ['Stop', 'yes', 'primary']])) return;
       try { await api('tabs', app.snapshot()); await api('quit'); document.body.replaceChildren(h('p', { style: 'padding:40px;font-size:17px' }, `${APP} has stopped. You can close this tab.`)); } catch (e) { toast(e.message, true); }
-    } }, `Stop ${APP}`)];
+    } }, `Stop ${APP}`)].flat();
 }
 function about() {
   return [h('div', { class: 'row', style: 'margin-top:20px' }, h('img', { src: '/icon.svg', alt: '', width: 48, height: 48 }), h('div', {}, h('div', { style: 'font-size:20px;font-weight:700' }, APP), h('div', { class: 'soft' }, `Version ${app.version}`))),

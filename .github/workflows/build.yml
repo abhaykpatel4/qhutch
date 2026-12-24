@@ -34,6 +34,8 @@ jobs:
         run: sh packaging/build.sh
       - name: Test the packaged app
         run: python tests/test_startup.py ${{ matrix.app }} --net
+      - if: runner.os == 'Windows'
+        run: python tests/test_tray.py ${{ matrix.app }}
       - if: runner.os == 'macOS'
         name: Open the Mac app as Finder does
         run: |

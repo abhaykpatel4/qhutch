@@ -19,6 +19,7 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 | Adding queries to a sheet | `studio/push.py`, `web/push.js` | Set up once, then one click. Columns are matched by name. Tested against a sheet in memory. |
 | Access from other devices | `studio/lan.py`, `Remote` in `studio/server.py` | Tested, including on real network addresses at GitHub. |
 | Start at sign-in, stop | `studio/startup.py` | Run key, LaunchAgent or autostart file; off by default. Tested from source and packaged. |
+| Icon by the clock, Start menu and desktop icons | `studio/tray.py`, `studio/shortcuts.py` | Windows only, through ctypes. Tested from source and as the .exe. |
 | System differences | `studio/system.py` | Certificates, library paths, and the Mac app's hand-over to a second process. |
 | Packaged apps and release | `packaging/`, `.github/workflows/` | Every push builds and tests Windows, Mac (both chips) and Linux. A `v*` tag publishes them; the M-series file joins later when GitHub has a machine. Without a console, output goes to `app.log` in the data folder. |
 | Name, tagline, version | `web/brand.json`, `studio/brand.py` | One place to rename the app. |
@@ -62,6 +63,6 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 ## Commands
 
 - Start: `start.bat` or `python app.py`
-- Test: `python tests/test_smoke.py`, `python tests/test_push.py`, `python tests/test_startup.py`, `python tests/test_lan.py`, `python tests/test_parquet.py`, `python tests/test_private.py`
+- Test: `python tests/test_smoke.py`, `python tests/test_push.py`, `python tests/test_startup.py`, `python tests/test_tray.py`, `python tests/test_lan.py`, `python tests/test_parquet.py`, `python tests/test_private.py`
 - Build the app: `packaging\build.bat`, or `packaging/build.sh` on Mac and Linux
 - User data: `~/.qhutch`, or `~/.trino-studio` for anyone who used the app under its first name

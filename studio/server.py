@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 from datetime import datetime
 
-from . import claude, export, push, sheets, startup
+from . import claude, export, push, sheets, shortcuts, startup
 from .lan import ALLOWED, SETTINGS, Lan, private
 from .brand import NAME, ROOT, SLUG, TAGLINE, VERSION
 from .system import FROZEN, OS
@@ -473,7 +473,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.remote:
             return {"settings": remote_settings(self.st), "tabs": self.st.store.get("tabs:remote"), "version": VERSION, "os": OS, "launcher": NAME, "remote": True}
         return {"settings": public_settings(self.st), "tabs": self.st.store.get("tabs"),
-                "bridge": claude.bridge_command(), "version": VERSION, "startup": startup.status(),
+                "bridge": claude.bridge_command(), "version": VERSION, "startup": startup.status(), "shortcuts": shortcuts.status(),
                 "os": OS,
                 "launcher": NAME if FROZEN else "start.bat" if OS == "windows" else "app.py"}
 
@@ -485,6 +485,14 @@ class Handler(BaseHTTPRequestHandler):
             return startup.set_on(bool(b["on"]))
         except (ImportError, OSError) as e:
             raise UserError(f"The change couldn't be made: {e}")
+
+    def api_shortcut(self, b):
+        if OS != "windows":
+            raise UserError("Available on Windows only.")
+        try:
+            return shortcuts.set_on(b["kind"], bool(b["on"]))
+        except (KeyError, OSError) as e:
+            raise UserError(f"The icon couldn't be changed: {e}")
 
     def api_quit(self, b):
         threading.Timer(0.3, self.server.shutdown).start()
@@ -850,6 +858,51 @@ def running():
         return None
 
 
+def show_tray(st, url, stop):
+    """The icon by the clock on Windows. The app works the same without it."""
+    if OS != "windows" or os.environ.get("QHUTCH_NO_TRAY"):
+        return None
+    try:
+        from . import tray
+    except (ImportError, OSError, AttributeError):
+        return None
+    live = lambda: sum(not r.ended for r in st.runs.values())
+
+    def tip():
+        lan = st.lan.order if st.lan.on() else []
+        return f"{NAME} is running\n" + (f"Network: http://{lan[0]}:{st.port}" if lan else "This computer only")
+
+    def copied(what, text):
+        tray.copy(text)
+        t.say(f"{what} copied", text if what != "Access code" else "Enter it on the other device.")
+
+    def leave():
+        n = live()
+        if not n or tray.confirm(f"{n} {'query is' if n == 1 else 'queries are'} still running and will be killed. Quit {NAME}?"):
+            stop()
+
+    def items():
+        out, n = [(f"Open {NAME}", lambda: webbrowser.open(url)), None], live()
+        if st.lan.on():
+            for ip in st.lan.order:
+                a = f"http://{ip}:{st.port}"
+                out.append((f"Copy network address: {a}", lambda a=a: copied("Network address", a)))
+            if not st.lan.order:
+                out.append(("Not on a private network at the moment", None))
+            out.append(("Copy access code", lambda: copied("Access code", st.lan.status()["code"])))
+        else:
+            out.append(("Network access is off", None))
+        out += [("Network settings", lambda: webbrowser.open(url + "#network")), None]
+        if n:
+            out.append((f"{n} {'query' if n == 1 else 'queries'} running", None))
+        return out + [(f"Quit {NAME}", leave)]
+
+    first = not st.store.get("trayHello")
+    st.store.put("trayHello", True)
+    t = tray.Tray(tip, items, (f"{NAME} is running", "Its icon is here by the clock, perhaps behind the small arrow. Right-click it for the network address or to quit.") if first else None)
+    return t
+
+
 def serve(port=8765, open_browser=True):
     url = running()
     if url:
@@ -878,6 +931,7 @@ def serve(port=8765, open_browser=True):
     def ask_to_stop(*a):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, ask_to_stop)  # signing out on Mac and Linux: end running queries first
+    icon = show_tray(st, url, lambda: threading.Thread(target=srv.shutdown, daemon=True).start())
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -888,4 +942,6 @@ def serve(port=8765, open_browser=True):
             t.start()
         for t in live:
             t.join(5)
+        if icon:
+            icon.close()
         (HOME / "server.json").unlink(missing_ok=True)

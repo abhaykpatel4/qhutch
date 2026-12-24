@@ -21,6 +21,7 @@ What changed:
 
 - Mac and Linux versions, tested automatically on GitHub's computers. Nobody has used them day to day yet, so please report problems.
 - Other devices on your private network can open QHutch, after entering an access code. Off unless you switch it on in Settings, Network
+- Windows: an icon by the clock shows that QHutch is running, with the network address and Quit. Start menu and desktop icons are in Settings, Start and stop
 - Google Sheet archive: choose the sheet and columns once, then add a query with one click
 - Queries fetch 1,000 rows unless you choose another number in Settings, Editor. Downloads offer to fetch the rest
 - Parquet downloads now work in the packaged app
