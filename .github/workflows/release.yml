@@ -38,8 +38,8 @@ jobs:
         name: Open the Mac app as Finder does
         run: |
           python tests/check_mac_app.py dist/QHutch.app
-          otool -l dist/QHutch.app/Contents/MacOS/QHutch | grep -A4 LC_BUILD_VERSION
-          find dist/QHutch.app -name 'Python' -type f -exec otool -l {} \; | grep -A4 LC_BUILD_VERSION
+          echo "Oldest macOS each part supports:"
+          find dist/QHutch.app -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \) -exec sh -c 'otool -l "$1" 2>/dev/null | awk "/minos|LC_VERSION_MIN_MACOSX/{f=1} f&&/minos|version/{print \$2; exit}"' _ {} \; | sort -V | uniq -c
       - if: runner.os == 'Linux'
         name: Test on another Linux family, without Python
         run: |
