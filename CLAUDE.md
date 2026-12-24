@@ -29,6 +29,7 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 | Start-up, tabs, editor, running, events | `web/app.js` | Works in the browser. |
 | Shared state and shortcut list | `web/state.js` | |
 | Results panel and virtual grid | `web/results.js`, `web/grid.js` | Works with 200,000 rows and 120 columns. Copying from the grid is untested. |
+| Mistakes while typing | `web/lint.js`, `web/lex.js` | Definite mistakes only, from the text alone. Must stay silent on correct SQL: add every false alarm to `tests/test_lint.mjs`. |
 | Pivot and charts | `studio/pivot.py`, `web/pivot.js`, `web/chart.js` | Sums are exact and done on the server. Charts are plain SVG: one axis, at most 8 series in a fixed colour order checked for colour blindness, a table next to every chart. |
 | Tables, history, saved, query base | `web/side.js` | Works in the browser. |
 | Settings, Claude panel and diff | `web/settings.js`, `web/claude.js` | Work in the browser, apart from a real Claude answer. |
@@ -68,6 +69,6 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 ## Commands
 
 - Start: `start.bat` or `python app.py`
-- Test: `python tests/test_smoke.py`, `python tests/test_push.py`, `python tests/test_ai.py`, `python tests/test_startup.py`, `python tests/test_tray.py`, `python tests/test_lan.py`, `python tests/test_parquet.py`, `python tests/test_pivot.py`, `python tests/test_private.py`
+- Test: `python tests/test_smoke.py`, `python tests/test_push.py`, `python tests/test_ai.py`, `node tests/test_lint.mjs`, `python tests/test_startup.py`, `python tests/test_tray.py`, `python tests/test_lan.py`, `python tests/test_parquet.py`, `python tests/test_pivot.py`, `python tests/test_private.py`
 - Build the app: `packaging\build.bat`, or `packaging/build.sh` on Mac and Linux
 - User data: `~/.qhutch`, or `~/.trino-studio` for anyone who used the app under its first name

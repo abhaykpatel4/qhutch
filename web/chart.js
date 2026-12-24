@@ -53,7 +53,34 @@ function bar(x, y, w, h, end) {
   return `M${x + w} ${y}h${r - w}q${-r} 0 ${-r} ${r}v${h - 2 * r}q0 ${r} ${r} ${r}h${w - r}z`;
 }
 
-/** d: { kind: 'column'|'stacked'|'bar'|'line', cats: [text], series: [{ name, vals: [number|null], other }], title, note, fmt }
+/** Black or white, whichever reads better on this colour. */
+const onto = c => { const v = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2] > .3 ? '#111' : '#fff'; };
+
+/** Parts of one whole: d.series[0].vals, all above zero, largest first. The list beside it carries names and numbers. */
+function pie(d, W, H, c, top, add, foot) {
+  const v = d.series[0].vals, sum = v.reduce((a, b) => a + b, 0), color = i => d.cats[i] === d.other ? c.other : c.series[i % MAX_SERIES], side = W > 620;
+  const room = H - top - foot - 24, R = Math.max(60, Math.min(room / (side ? 2 : 2.9), side ? W * .27 : W / 2 - 30)), cx = side ? R + 34 : W / 2, cy = top + 12 + R + (side ? Math.max(0, room / 2 - R) : 0), slots = [];
+  let a = -Math.PI / 2;
+  v.forEach((x, i) => {
+    const w = x / sum * 2 * Math.PI, b = a + w, p = (t, r = R) => `${(cx + r * Math.cos(t)).toFixed(2)} ${(cy + r * Math.sin(t)).toFixed(2)}`, m = a + w / 2, from = a;
+    add(v.length === 1 ? el('circle', { cx, cy, r: R, fill: color(i), 'data-cat': i }) : el('path', { d: `M${cx} ${cy}L${p(a)}A${R} ${R} 0 ${w > Math.PI ? 1 : 0} 1 ${p(b)}z`, fill: color(i), stroke: c.bg, 'stroke-width': 2, 'stroke-linejoin': 'round', 'data-cat': i }));
+    if (x / sum > .055) add(label(cx + R * .7 * Math.cos(m), cy + R * .7 * Math.sin(m) + 4, `${Math.round(x / sum * 100)}%`, onto(color(i)), { anchor: 'middle', weight: 600, size: 13 }));
+    const hit = (px, py) => { const r = Math.hypot(px - cx, py - cy), t = Math.atan2(py - cy, px - cx); return r <= R && ((t - from) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) < w; };
+    slots.push({ x: 0, y: cy + R * .5 * Math.sin(m), w: 0, h: 0, at: cx + R * .5 * Math.cos(m), hit });
+    a = b;
+  });
+  const lx = side ? cx + R + 44 : 24, line = 25, ly = side ? cy - v.length * line / 2 + 16 : cy + R + 30, wide = W - lx - 20;
+  v.forEach((x, i) => {
+    const y = ly + i * line, n = `${d.fmt(x)}`, share = `${(x / sum * 100).toFixed(1)}%`, nw = Math.max(...v.map(q => width(d.fmt(q), 13, 600))) + 14, end = Math.min(lx + wide, lx + 420);
+    add(el('rect', { x: lx, y: y - 10, width: 12, height: 12, rx: 3, fill: color(i) }));
+    add(label(lx + 20, y, fit(d.cats[i], end - lx - 20 - nw - 58, 13), c.ink, { size: 13 }));
+    if (!d.unit) add(label(end - 56, y, n, c.ink, { size: 13, weight: 600, anchor: 'end' }));
+    add(label(end, y, share, c.soft, { size: 13, anchor: 'end' }));
+  });
+  return slots;
+}
+
+/** d: { kind: 'column'|'stacked'|'bar'|'line'|'pie', cats: [text], series: [{ name, vals: [number|null], other }], title, note, fmt }
  *  Returns { svg, slots: [{ x, y, w, h, at }], line } where slots are the areas that answer to the pointer. */
 export function draw(d, W, H, c) {
   const S = d.series, n = d.cats.length, many = S.length > 1, stacked = d.kind === 'stacked', flat = d.kind === 'bar', line = d.kind === 'line';
@@ -62,6 +89,13 @@ export function draw(d, W, H, c) {
   const g = [], add = e => (g.push(e), e);
   let top = 14;
   if (d.title) { add(label(16, top + 14, fit(d.title, W - 32, 17, 700), c.ink, { size: 17, weight: 700 })); top += 30; }
+  if (d.kind === 'pie') {
+    const slots = pie(d, W, H, c, top, add, d.note ? 26 : 0);
+    if (d.note) add(label(16, H - 10, fit(d.note, W - 32, 11), c.soft, { size: 11 }));
+    const svg = el('svg', { xmlns: NS, width: W, height: H, viewBox: `0 0 ${W} ${H}` });
+    svg.append(el('rect', { width: W, height: H, fill: c.bg }), ...g);
+    return { svg, slots, line: false };
+  }
   if (many) { // legend
     let x = 16;
     top += 4;

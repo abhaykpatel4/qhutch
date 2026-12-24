@@ -1,6 +1,7 @@
 // Start-up, tabs, the editor and running queries.
 import { $, h, api, toast, ask, menu, debounce, APP } from './lib.js';
-import { app, tab, profile, live, busy, curRun, ACTIONS, keyFor, combo, CAPS } from './state.js';
+import { app, tab, profile, live, busy, curRun, ACTIONS, keyFor, combo, CAPS, THEMES } from './state.js';
+import { lint, LIMIT } from './lint.js';
 import { setup, meta, statements, statementAt, destructive, unfiltered, warm } from './sql.js';
 import * as results from './results.js';
 import * as side from './side.js';
@@ -16,7 +17,7 @@ function makeTab(d = {}) {
   const t = { id: d.id || uid(), title: d.title || nextName(), catalog: d.catalog || '', schema: d.schema || '', savedId: d.savedId || null, runs: [], cur: 0, view: 'rows', viewState: null };
   t.model = monaco.editor.createModel(d.sql || '', 'trino');
   t.model.setEOL(monaco.editor.EndOfLineSequence.LF); // keeps offsets the same here and on the server
-  t.model.onDidChangeContent(() => { monaco.editor.setModelMarkers(t.model, 'run', []); saveTabs(); if (t.id === app.active) { markStatement(); lookAhead(); } });
+  t.model.onDidChangeContent(() => { monaco.editor.setModelMarkers(t.model, 'run', []); saveTabs(); if (t.id === app.active) { markStatement(); lookAhead(); checkSoon(); } });
   return t;
 }
 function nextName() {
@@ -95,10 +96,10 @@ app.editorOptions = () => ({
   fontSize: app.settings.fontSize || 13, fontFamily: '"JetBrains Mono Variable", Consolas, monospace', fontLigatures: false, minimap: { enabled: false }, scrollBeyondLastLine: false, lineNumbersMinChars: 3,
   wordBasedSuggestions: 'off', smoothScrolling: true, tabSize: 2, detectIndentation: false, renderLineHighlight: 'line', stickyScroll: { enabled: false }, bracketPairColorization: { enabled: false }, unicodeHighlight: { ambiguousCharacters: false }, padding: { top: 8 },
 });
-const isDark = () => app.settings.theme === 'dark' || (app.settings.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+const themeId = () => { const t = app.settings.theme; return t !== 'system' && THEMES[t] ? t : t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; };
 app.applySettings = () => {
-  document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
-  monaco.editor.setTheme(isDark() ? 'studio-dark' : 'studio-light');
+  document.documentElement.dataset.theme = themeId(); document.documentElement.dataset.mode = THEMES[themeId()][1];
+  monaco.editor.setTheme('studio-' + themeId()); checkSoon();
   app.editor?.updateOptions(app.editorOptions());
   fillCaps();
   for (const [id, k, t] of [['run', 'run', 'Run the current statement, or the selected text'], ['stop', 'stop', 'Kill the query on the cluster'], ['format', 'format', 'Format'], ['save', 'save', 'Save'], ['claude', 'claude', 'Claude'], ['settings', 'settings', 'Settings']]) $('#btn-' + id).title = `${t} (${keyFor(k)})`;
@@ -140,6 +141,16 @@ async function format() {
     app.editor.pushUndoStop(); app.editor.executeEdits('format', [{ range, text: r.sql }]); app.editor.pushUndoStop();
   } catch (e) { toast(e.message, true); }
 }
+// Definite mistakes get a red underline a moment after you stop typing. Nothing is sent anywhere.
+let heldBack = false; // something is wrong right at the cursor, so probably just not finished
+const checkSoon = debounce(() => {
+  const m = app.editor?.getModel();
+  if (!m) return;
+  const at = m.getOffsetAt(app.editor.getPosition()), found = app.settings.lint && m.getValueLength() <= LIMIT ? lint(m.getValue()) : [], show = found.filter(x => at < x.s || at > x.e + 1);
+  heldBack = show.length < found.length;
+  monaco.editor.setModelMarkers(m, 'lint', show.map(x => { const a = m.getPositionAt(x.s), b = m.getPositionAt(x.e); return { severity: monaco.MarkerSeverity.Error, message: x.text, startLineNumber: a.lineNumber, startColumn: a.column, endLineNumber: b.lineNumber, endColumn: b.column }; }));
+}, 500);
+
 /** Save dialog for a new query. toSheet also adds it to the Google Sheet. */
 async function save(toSheet) {
   const t = tab(), sql = t.model.getValue();
@@ -300,7 +311,7 @@ function wire() {
   $('#catalog').addEventListener('change', e => { const t = tab(); t.catalog = e.target.value.trim(); t.schema = ''; syncTop(); saveTabs(); });
   $('#schema').addEventListener('change', e => { tab().schema = e.target.value.trim(); syncTop(); saveTabs(); });
 
-  const doing = { run: () => run(), runAll: () => run(true), stop: () => busy(tab()) && cancel(tab()), format, save, newTab: () => app.openTab(), closeTab: () => closeTab(tab()), nextTab: () => step(1), prevTab: () => step(-1), claude: () => claude.toggle(), settings: () => openSettings() };
+  const doing = { run: () => run(), runAll: () => run(true), stop: () => busy(tab()) && cancel(tab()), format, save, newTab: () => app.openTab(), closeTab: () => closeTab(tab()), nextTab: () => step(1), prevTab: () => step(-1), side: () => side.toggle(), claude: () => claude.toggle(), settings: () => openSettings() };
   addEventListener('keydown', e => { // captured first, so the editor's own shortcuts don't get in the way
     if (document.querySelector('dialog[open]') || e.getModifierState?.('AltGraph')) return;
     const k = combo(e);
@@ -312,15 +323,16 @@ function wire() {
   new ResizeObserver(() => $('#tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })).observe($('#tabs'));
 
   // Panel sizes
-  const sizes = { side: ['#side', 'width', 160, 600, 1], results: ['#results', 'height', 90, 2000, -1], claude: ['#claude', 'width', 260, 800, -1] };
+  const sizes = { side: ['#side', 'width', 130, 600, 1], results: ['#results', 'height', 90, 2000, -1], claude: ['#claude', 'width', 260, 800, -1] };
   for (const s of document.querySelectorAll('.split')) {
     const [sel, dim, lo, hi, dir] = sizes[s.dataset.split], el = $(sel), key = 'size-' + s.dataset.split;
     if (localStorage[key]) el.style[dim] = localStorage[key];
     s.addEventListener('pointerdown', e => {
       const from = dim === 'width' ? e.clientX : e.clientY, was = el.getBoundingClientRect()[dim], room = dim === 'width' ? innerWidth * 0.6 : $('#work').clientHeight - 130;
       s.setPointerCapture(e.pointerId); s.classList.add('drag');
-      const move = m => { el.style[dim] = Math.max(lo, Math.min(hi, room, was + dir * ((dim === 'width' ? m.clientX : m.clientY) - from))) + 'px'; };
-      const up = () => { s.classList.remove('drag'); s.removeEventListener('pointermove', move); localStorage[key] = el.style[dim]; };
+      let hide = false;
+      const move = m => { hide = s.dataset.split === 'side' && was + m.clientX - from < 80; el.style.opacity = hide ? '.4' : ''; el.style[dim] = Math.max(lo, Math.min(hi, room, was + dir * ((dim === 'width' ? m.clientX : m.clientY) - from))) + 'px'; };
+      const up = () => { el.style.opacity = ''; if (hide) { el.style[dim] = localStorage[key] || ''; side.pin(false); s.classList.remove('drag'); s.removeEventListener('pointermove', move); return; } s.classList.remove('drag'); s.removeEventListener('pointermove', move); localStorage[key] = el.style[dim]; };
       s.addEventListener('pointermove', move); s.addEventListener('lostpointercapture', up, { once: true });
     });
   }
@@ -394,7 +406,8 @@ async function boot() {
   setup(monaco, () => app.settings);
   app.editor = monaco.editor.create($('#editor'), { ...app.editorOptions(), model: null, automaticLayout: true, fixedOverflowWidgets: true, quickSuggestions: { other: true, comments: false, strings: false }, suggest: { showWords: false, preview: false, localityBonus: false }, inlineSuggest: { enabled: true }, ariaLabel: 'SQL editor' });
   marks = app.editor.createDecorationsCollection();
-  app.editor.onDidChangeCursorPosition(() => { if (app.editor.getModel()) markStatement(); });
+  app.editor.onDidChangeCursorPosition(() => { if (app.editor.getModel()) { markStatement(); if (heldBack) checkSoon(); } });
+  app.editor.onDidChangeModel(() => checkSoon());
   app.applySettings();
   for (const d of st.tabs?.tabs || []) {
     const t = makeTab(d);

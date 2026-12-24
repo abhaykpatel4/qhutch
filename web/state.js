@@ -2,6 +2,7 @@
 export const app = { settings: { profiles: [], sources: [], keys: {} }, tabs: [], active: null, bridge: null, editor: null, conn: '' };
 export const tab = () => app.tabs.find(t => t.id === app.active);
 export const profile = () => app.settings.profiles.find(p => p.id === app.settings.activeProfile);
+export const THEMES = { light: ['Light', 'light'], paper: ['Paper: warm and light', 'light'], dark: ['Dark', 'dark'], forest: ['Forest: dark green', 'dark'], midnight: ['Midnight: black, high contrast', 'dark'], system: ['Same as the system'] };
 export const CAPS = [100, 500, 1000, 5000, 10000, 100000, 1000000, 0].map(n => [n, n ? n.toLocaleString('en-IN') + ' rows' : 'All rows']);
 export const live = r => !!r && (r.state === 'waiting' || r.state === 'running');
 export const busy = t => !!t && t.runs.some(live);
@@ -17,6 +18,7 @@ export const ACTIONS = [
   ['closeTab', 'Close tab', 'Alt+W'],
   ['nextTab', 'Next tab', 'Alt+]'],
   ['prevTab', 'Previous tab', 'Alt+['],
+  ['side', 'Show or hide the left panel', 'Alt+B'],
   ['claude', 'Show or hide the AI panel', 'Alt+A'],
   ['settings', 'Settings', 'Ctrl+,'],
 ];

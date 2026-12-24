@@ -23,6 +23,7 @@ What changed:
 - Other devices on your private network can open QHutch, after entering an access code. Off unless you switch it on in Settings, Network
 - Windows: an icon by the clock shows that QHutch is running, with the network address and Quit. Start menu and desktop icons are in Settings, Start and stop
 - The AI panel also works with OpenRouter (sign in), OpenAI, Gemini, Groq, Mistral, DeepSeek, the Claude API, and models on your own computer through Ollama or LM Studio
+- Mistakes are underlined while you type, three more themes, and a left panel that shows full table names and can be hidden (Alt+B)
 - Pivot tables and charts of the rows you fetched, saved as CSV or PNG
 - Google Sheet archive: choose the sheet and columns once, then add a query with one click
 - Queries fetch 1,000 rows unless you choose another number in Settings, Editor. Downloads offer to fetch the rest

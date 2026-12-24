@@ -5,7 +5,7 @@ import { draw, drawTable, png, compact, time, THEMES, MAX_SERIES } from './chart
 
 const AGG = { sum: 'Sum', avg: 'Average', count: 'Count of rows', filled: 'Count of values', distinct: 'Different values', min: 'Lowest', max: 'Highest' };
 const BY = [['', 'As it is'], ['day', 'By day'], ['week', 'By week'], ['month', 'By month'], ['quarter', 'By quarter'], ['year', 'By year']];
-const KINDS = [['auto', 'Best fit'], ['column', 'Columns'], ['stacked', 'Stacked columns'], ['bar', 'Bars'], ['line', 'Lines']];
+const KINDS = [['auto', 'Best fit'], ['column', 'Columns'], ['stacked', 'Stacked columns'], ['bar', 'Bars'], ['line', 'Lines'], ['pie', 'Pie']];
 const SHOWN = 500, isNum = t => /^(tinyint|smallint|integer|bigint|double|real|decimal)/.test(t), isDate = c => /^(date|timestamp)/.test(c.type) || (/^(var)?char/.test(c.type) && /(^|_)(dt|date|day|time|ts)(_|$)/i.test(c.name));
 const isId = n => /(^|_)(id|no|number|code|pin|pincode|mobile|phone)$/i.test(n);
 const name = v => v == null ? '(empty)' : v === '' ? '(blank)' : v;
@@ -151,6 +151,17 @@ export function openPivot(r, title) {
     let kind = s.kind === 'auto' ? (dates ? 'line' : cats.length > 12 || cats.some(c => c.length > 16) ? 'bar' : 'column') : s.kind;
     const notes = [];
     if (kind === 'line' && dates) { rows = data.rows.filter(q => q.key[0] != null); cats = rows.map(q => q.key[0]); if (rows.length < data.rows.length) notes.push('Rows without a date are left out.'); }
+    if (kind === 'pie') {
+      const all = data.rows.map(q => [s.rows.length ? q.key.map(name).join(' / ') : 'All rows', q.total[i] == null ? 0 : +q.total[i]]), sum = all.reduce((a, x) => a + x[1], 0);
+      if (adds(v) && sum > 0 && all.every(x => x[1] >= 0)) {
+        const big = all.filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), rest = big.length > MAX_SERIES ? big.splice(MAX_SERIES - 1) : [], other = rest.length ? `Other (${num(rest.length)})` : null;
+        if (rest.length) big.push([other, rest.reduce((a, x) => a + x[1], 0)]);
+        if (data.cols.length) notes.push(`Shows the totals, without the split by ${field(s.cols[0])}.`);
+        if (data.capped) notes.push(`Based on the first ${num(data.n)} rows only.`);
+        return { kind, cats: big.map(x => x[0]), other, series: [{ name: value(v), vals: big.map(x => x[1]) }], notes, fmt: compact, sum, pie: true };
+      }
+      kind = 'bar'; notes.push(!adds(v) ? 'A pie needs a sum or a count, so these are bars.' : 'A pie can’t show values below zero, so these are bars.');
+    }
     const most = kind === 'line' ? 1500 : 60;
     if (rows.length > most) { notes.push(`${s.sort || kind === 'line' ? 'The first' : 'Only the first'} ${most} of ${num(rows.length)} rows are drawn.${s.sort ? '' : ' Choose Order, largest first to see the biggest.'}`); rows = rows.slice(0, most); cats = cats.slice(0, most); }
     let series;
@@ -170,9 +181,9 @@ export function openPivot(r, title) {
     return { kind, cats, series, notes, fmt: asShare ? x => x.toFixed(1) + '%' : compact, unit: asShare };
   }
   function chart() {
-    const p = plan(), dark = document.documentElement.dataset.theme === 'dark', W = Math.max(360, main.clientWidth - 2), H = Math.max(260, main.clientHeight - 4);
+    const p = plan(), dark = document.documentElement.dataset.mode === 'dark', W = Math.max(360, main.clientWidth - 2), H = Math.max(260, main.clientHeight - 4);
     shown = p;
-    const c = THEMES[dark ? 'dark' : 'light'], { svg, slots, line } = draw(p, W, H, c);
+    const css = getComputedStyle(document.documentElement), of = n => css.getPropertyValue(n).trim(), c = { ...THEMES[dark ? 'dark' : 'light'], bg: of('--bg'), ink: of('--ink'), soft: of('--soft'), grid: of('--line') }, { svg, slots, line } = draw(p, W, H, c);
     const tip = h('div', { class: 'pv-tip', hidden: true }), box = h('div', { class: 'pv-chart', tabIndex: 0, role: 'img', 'aria-label': `${caption()}. Use the arrow keys to read each value, or open the Table tab.` });
     box.append(svg, tip); main.replaceChildren(box);
     let at = -1;
@@ -186,11 +197,11 @@ export function openPivot(r, title) {
       if (i < 0) return;
       const q = slots[i];
       if (cross) cross.setAttribute('transform', `translate(${q.at} 0)`);
-      tip.replaceChildren(h('div', { class: 'soft' }, p.cats[i]), ...p.series.map((x, k) => h('div', { class: 'pv-tr' }, h('i', { style: `background:${x.other ? c.other : c.series[k]}` }), h('b', {}, exact(x.vals[i])), p.series.length > 1 ? h('span', { class: 'soft' }, x.name) : null)));
+      tip.replaceChildren(h('div', { class: 'soft' }, p.cats[i]), ...p.series.map((x, k) => h('div', { class: 'pv-tr' }, h('i', { style: `background:${x.other || p.pie && p.cats[i] === p.other ? c.other : c.series[p.pie ? i : k]}` }), h('b', {}, exact(x.vals[i])), p.pie ? h('span', { class: 'soft' }, `${(x.vals[i] / p.sum * 100).toFixed(1)}%`) : null, p.series.length > 1 ? h('span', { class: 'soft' }, x.name) : null)));
       const w = tip.offsetWidth, hh = tip.offsetHeight, y = p.kind === 'bar' ? q.y + q.h + 4 : q.y + 6;
       tip.style.left = Math.max(4, q.at + 14 + w > W ? q.at - w - 14 : q.at + 14) + 'px'; tip.style.top = Math.max(4, y + hh > svg.getAttribute('height') ? q.y - hh - 4 : y) + 'px';
     };
-    const find = e => { const b = svg.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; return slots.findIndex(q => x >= q.x && x < q.x + q.w && y >= q.y - (line ? 20 : 0) && y < q.y + q.h + (p.kind === 'bar' ? 0 : 24)); };
+    const find = e => { const b = svg.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; return slots.findIndex(q => q.hit ? q.hit(x, y) : x >= q.x && x < q.x + q.w && y >= q.y - (line ? 20 : 0) && y < q.y + q.h + (p.kind === 'bar' ? 0 : 24)); };
     box.onpointermove = e => { const i = find(e); if (i !== at) show(i); };
     box.onpointerleave = () => show(-1);
     box.onblur = () => show(-1);
@@ -208,7 +219,7 @@ export function openPivot(r, title) {
   function csv() {
     const q = x => /[",\r\n]/.test(x) ? `"${x.replaceAll('"', '""')}"` : x;
     let rows = grid(true);
-    if (s.view === 'chart') { const p = plan(); rows = [[s.rows.map(field).join(' / ') || 'Rows', ...p.series.map(x => x.name)], ...p.cats.map((c, i) => [c, ...p.series.map(x => x.vals[i] == null ? '' : String(x.vals[i]))])]; if (!p.series.some(x => x.other) && p.cats.length === data.rows.length && s.values.length === 1) rows = grid(true); }
+    if (s.view === 'chart') { const p = plan(); rows = [[s.rows.map(field).join(' / ') || 'Rows', ...p.series.map(x => x.name)], ...p.cats.map((c, i) => [c, ...p.series.map(x => x.vals[i] == null ? '' : String(x.vals[i]))])]; if (!p.pie && !p.series.some(x => x.other) && p.cats.length === data.rows.length && s.values.length === 1) rows = grid(true); }
     file(new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' }), 'csv');
   }
   async function picture() { // always on white, so it fits a slide or a mail

@@ -11,6 +11,8 @@ A local SQL workbench for [Trino](https://trino.io). It runs on your own compute
 - **Results** you can sort, search, summarise and download as CSV, Excel, JSON lines or Parquet. Long IDs keep every digit.
 - **Pivot tables and charts** of the rows you fetched, in a window of their own. Save them as CSV or PNG.
 - **Suggestions** for tables, columns and functions, plus the joins and filters you have used before. They are worked out on your computer, without AI.
+- **Mistakes underlined while you type**, such as a missing bracket, a stray comma or a misspelt keyword. Can be switched off.
+- **Six themes**: light, warm paper, dark, dark green, high-contrast black, or the same as your system.
 - **Safety checks** before DROP or DELETE, and when a partition filter is missing.
 - **Saved queries by project**, which you can also add to a Google Sheet in the layout it already has.
 - **AI panel** (optional) that explains, fixes and rewrites the open query, with Claude, GPT, Gemini, a model on your own computer and others. Every change is a diff you accept or reject, and no query runs without your approval.
@@ -98,6 +100,7 @@ Python standard library and plain JavaScript, with no build step. The server rea
 ```
 python tests/test_smoke.py     # server, against a stand-in for Trino
 python tests/test_ai.py        # other AIs, against a stand-in
+node tests/test_lint.mjs       # the mistake checker (needs Node)
 python tests/test_push.py      # Google Sheets, against a sheet in memory
 python tests/test_tray.py      # Windows: the icon by the clock, Start menu and desktop icons
 python tests/test_lan.py       # access from other devices, and what must stay closed

@@ -1,6 +1,6 @@
 // Settings dialog.
 import { h, api, toast, ask, num, copy, APP } from './lib.js';
-import { app, ACTIONS, CAPS, keyFor, combo, live } from './state.js';
+import { app, ACTIONS, CAPS, THEMES, keyFor, combo, live } from './state.js';
 import { FROM, setupSheet } from './push.js';
 
 const PAGES = [['connections', 'Connections', connections], ['editor', 'Editor', editor], ['safety', 'Safety', safety], ['keys', 'Shortcuts', keys], ['base', 'Query base', base], ['sheet', 'Google Sheet', sheet], ['claude', 'AI', aiPage], ['network', 'Network', network], ['start', 'Start and stop', start], ['about', 'About', about]];
@@ -86,9 +86,10 @@ function connections() {
 function editor() {
   const s = app.settings;
   return [h('h3', {}, 'Editor'), h('div', { class: 'f' },
-    field('Theme', pick([['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as the system']], s.theme, v => put({ theme: v }))),
+    field('Theme', pick(Object.entries(THEMES).map(([id, [label]]) => [id, label]), s.theme, v => put({ theme: v }))),
     field('Text size', pick([11, 12, 13, 14, 15, 16, 18, 20].map(x => [x, x]), s.fontSize, v => put({ fontSize: +v }))),
     h('span'), check('Suggest the next line as grey text', s.ghostText, v => put({ ghostText: v }), 'Learned from your own queries. Press Tab to accept.'),
+    h('span'), check('Underline mistakes while typing', s.lint, v => put({ lint: v }), 'Finds missing brackets, stray commas, misspelt keywords and similar. It works on this computer without asking Trino, so it cannot check table or column names.'),
     h('span'), check('Notify me when a query finishes in the background', s.notify, async v => { if (v && 'Notification' in window && Notification.permission !== 'granted') await Notification.requestPermission(); put({ notify: v }); }, 'Notification' in window && Notification.permission !== 'granted' ? 'Chrome has not been given permission yet. Turn this off and on to allow it.' : ''),
     app.remote ? null : field('Schemas to load', h('textarea', { value: s.favouriteSchemas, placeholder: 'hive.sales\nhive.marketing', spellcheck: false, onchange: e => put({ favouriteSchemas: e.target.value }) }), 'One per line. Their table names are ready as you type.')),
   app.remote ? null : [h('h3', {}, 'Results'), h('div', { class: 'f' }, field('Rows to fetch', pick(CAPS, s.rowCap, async v => { await put({ rowCap: +v }); app.capChanged(); }), 'A query stops on the cluster once it has this many rows. The Fetch box next to Run changes it until you reload the page.'))],
@@ -288,9 +289,9 @@ function about() {
     h('p', { style: 'margin-top:14px' }, document.querySelector('meta[name=description]').content + '. It runs on this computer and has no server of its own.'),
     h('p', {}, 'Your connections, passwords, sheet links, history and saved queries are kept in your user folder, never in the app folder.'),
     app.repo ? [h('h3', {}, 'Open source'), h('p', {}, `${APP} is free and open source under the MIT licence.`), h('div', { class: 'f', style: 'grid-template-columns:150px minmax(0,1fr)' },
-      [['Source code', '', app.repo.replace('https://', '')], ['New versions', '/releases', 'Downloads and what changed'], ['Guide', '#readme', 'How to set it up'], ['Report a problem', '/issues', 'Open an issue on GitHub'], ['Licence', '/blob/main/LICENSE', 'MIT']]
-        .flatMap(([label, path, text]) => [h('span', {}, label), h('a', { href: app.repo + path, target: '_blank', rel: 'noreferrer' }, text)])),
+      [['Guide', app.repo + '#readme', 'How to set it up'], ['New versions', app.repo + '/releases', 'Downloads and what changed'], ['Report a problem', app.repo + '/issues', 'Open an issue on GitHub'],
+        app.email && ['Contact', `mailto:${app.email}?subject=${encodeURIComponent(`${APP} ${app.version}`)}`, app.email], ['Licence', app.repo + '/blob/main/LICENSE', 'MIT'], ['Source code', app.repo, app.repo.replace('https://', '')]].filter(Boolean)
+        .flatMap(([label, href, text]) => [h('span', {}, label), h('a', { href, target: '_blank', rel: 'noreferrer', style: 'justify-self:start' }, text)])),
       h('p', { class: 'soft' }, 'Issues are public, so leave out company names, table names and data.')] : null,
-    app.email ? h('p', {}, 'Contact: ', h('a', { href: `mailto:${app.email}?subject=${encodeURIComponent(`${APP} ${app.version}`)}` }, app.email)) : null,
     h('p', { class: 'soft' }, 'Uses the Monaco editor (MIT) and the Hanken Grotesk and JetBrains Mono fonts (SIL Open Font License). Trino is a trademark of the Trino Software Foundation. This app is independent and not endorsed by it.')].flat();
 }

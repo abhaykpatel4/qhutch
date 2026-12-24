@@ -5,6 +5,7 @@ import { makeGrid } from './grid.js';
 import { openPivot } from './pivot.js';
 
 let sig = null, grid = null;
+const FORMATS = [['CSV', 'csv', 'CSV'], ['Excel (.xlsx)', 'xlsx', 'Excel'], ['Tab-separated', 'tsv', 'TSV'], ['JSON lines', 'jsonl', 'JSON'], ['Parquet', 'parquet', 'Parquet']]; // the last one used comes back on the button
 const LABEL = { waiting: 'Waiting', running: 'Running', finished: 'Finished', failed: 'Failed', cancelled: 'Killed', skipped: 'Skipped', lost: 'No longer kept' };
 
 export function render(force) {
@@ -46,8 +47,9 @@ function bar(t, r, view) {
       out.append(h('input', { type: 'search', placeholder: 'Find in rows', 'aria-label': 'Find in rows', value: r.ui?.find || '', disabled: !ended, oninput: e => f(e.target.value.trim()) }));
     }
     out.append(h('button', { class: 'plain', disabled: !ended || !r.nrows, title: 'Summarise these rows as a pivot table or a chart', onclick: () => openPivot(r, t.title) }, 'Pivot and chart'));
-    out.append(h('button', { class: 'plain', disabled: !ended, onclick: e => menu(e.currentTarget, [['CSV', 'csv'], ['Excel (.xlsx)', 'xlsx'], ['Tab-separated', 'tsv'], ['JSON lines', 'jsonl'], ['Parquet', 'parquet']]
-      .map(([l, f]) => [l, () => download(r, f, t.title)])) }, 'Download'));
+    const last = FORMATS.find(f => f[1] === localStorage.format) || FORMATS[0], get = f => { localStorage.format = f; download(r, f, t.title); render(true); };
+    out.append(h('span', { class: 'duo' }, h('button', { class: 'plain', disabled: !ended, title: `Download these rows as ${last[0]}`, onclick: () => get(last[1]) }, `Download ${last[2]}`),
+      h('button', { class: 'plain', disabled: !ended, title: 'Other file types', 'aria-label': 'Other file types', 'aria-haspopup': 'menu', onclick: e => menu(e.currentTarget, FORMATS.map(([l, f]) => [(f === last[1] ? '✓ ' : '') + l, () => get(f)])) }, '▾')));
   }
   return out;
 }

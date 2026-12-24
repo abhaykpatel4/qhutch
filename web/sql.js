@@ -1,5 +1,6 @@
 // Trino language support: colours, statement splitting, completion, ghost text, hovers and signatures.
 import { api, h } from './lib.js';
+import { lex, statements } from './lex.js';
 
 const KEYWORDS = `SELECT FROM WHERE GROUP BY ORDER HAVING LIMIT OFFSET FETCH FIRST NEXT ROWS ONLY JOIN LEFT RIGHT INNER FULL OUTER CROSS NATURAL ON USING AND OR NOT IN IS NULL BETWEEN LIKE ESCAPE EXISTS ALL ANY SOME DISTINCT AS CASE WHEN THEN ELSE END WITH RECURSIVE UNION INTERSECT EXCEPT VALUES UNNEST ORDINALITY LATERAL TABLESAMPLE BERNOULLI SYSTEM INSERT INTO CREATE OR REPLACE TABLE VIEW MATERIALIZED DROP ALTER ADD COLUMN RENAME TO DELETE UPDATE SET MERGE MATCHED TRUNCATE DESCRIBE SHOW CATALOGS SCHEMAS TABLES COLUMNS FUNCTIONS STATS FOR SESSION EXPLAIN ANALYZE VERBOSE USE CAST TRY_CAST EXTRACT INTERVAL DATE TIMESTAMP TIME ZONE AT YEAR MONTH DAY HOUR MINUTE SECOND ASC DESC NULLS LAST OVER PARTITION RANGE PRECEDING FOLLOWING UNBOUNDED CURRENT ROW WINDOW FILTER WITHIN GROUPING SETS CUBE ROLLUP TRUE FALSE IF PREPARE EXECUTE DEALLOCATE COMMENT PROPERTIES MATCH_RECOGNIZE CURRENT_DATE CURRENT_TIMESTAMP CURRENT_TIME LOCALTIMESTAMP CURRENT_USER CALL GRANT REVOKE`.split(/\s+/);
 const TYPES = 'varchar char bigint integer int smallint tinyint double real decimal boolean varbinary json array map row uuid ipaddress'.split(' ');
@@ -15,33 +16,7 @@ const SNIPPETS = [
   ['last7', 'Last 7 days of partitions', "${1:PARTITION} >= current_date - interval '7' day"],
 ];
 
-const RX = /(\s+)|(--[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|('(?:[^']|'')*(?:'|$))|("(?:[^"]|"")*(?:"|$))|(\d+(?:\.\d+)?)|([A-Za-z_@$][\w@$]*)|(<>|!=|>=|<=|\|\||->|=>|[\s\S])/g;
-const KIND = [, 'ws', 'com', 'str', 'qid', 'num', 'id', 'op'];
-export function lex(sql, all) {
-  const out = [];
-  for (const m of sql.matchAll(RX)) {
-    const k = KIND[m.findIndex((x, i) => i && x !== undefined)];
-    if (all || (k !== 'ws' && k !== 'com')) out.push({ k, t: m[0], s: m.index, e: m.index + m[0].length });
-  }
-  return out;
-}
-
-/** Statements with the position of their first word: [{sql, start, end}] */
-export function statements(text) {
-  const out = [];
-  let from = 0;
-  const push = end => {
-    const raw = text.slice(from, end);
-    if (lex(raw).length) {
-      const lead = raw.length - raw.trimStart().length;
-      out.push({ sql: raw.trim(), start: from + lead, end, from });
-    }
-    from = end + 1;
-  };
-  for (const t of lex(text, true)) if (t.t === ';' && t.k === 'op') push(t.s);
-  push(text.length);
-  return out;
-}
+export { lex, statements } from './lex.js';
 export const statementAt = (text, pos) => {
   const all = statements(text);
   return all.find(s => pos >= s.from && pos <= s.end) || all.filter(s => s.start <= pos).pop() || all[0];
@@ -165,6 +140,13 @@ export function setup(monaco, prefs) {
     { 'editor.background': '#ffffff', 'editorLineNumber.foreground': '#90a3b1', 'editor.lineHighlightBackground': '#f4f8fa', 'editor.selectionBackground': '#c5e1eb', 'editorGhostText.foreground': '#758997', 'editorCursor.foreground': '#0d5c75' });
   theme('studio-dark', 'vs-dark', { keyword: '6cc4dc bold', function: 'cda4ea', type: '7fd1b9', string: 'f0b27a', number: 'f394bd', comment: '8299a7 italic', namespace: 'a9bfd2', column: 'dfe8ee', identifier: 'dfe8ee', 'identifier.quote': 'dfe8ee', operator: '9db0bd', 'variable.param': 'ff9b8f bold' },
     { 'editor.background': '#16232d', 'editorLineNumber.foreground': '#5d7382', 'editor.lineHighlightBackground': '#1b2b37', 'editor.selectionBackground': '#2c5a6e', 'editorGhostText.foreground': '#7f95a3', 'editorCursor.foreground': '#6cc4dc' });
+
+  theme('studio-paper', 'vs', { keyword: '8a4b16 bold', function: '7a3e9d', type: '2f6b4f', string: '9a3b00', number: 'a3245f', comment: '7a6a52 italic', namespace: '5a4a33', column: '33291c', identifier: '33291c', 'identifier.quote': '33291c', operator: '6b5b45', 'variable.param': 'a8261c bold' },
+    { 'editor.background': '#fbf5e9', 'editorLineNumber.foreground': '#a8997f', 'editor.lineHighlightBackground': '#f5ecd9', 'editor.selectionBackground': '#ecd3a8', 'editorGhostText.foreground': '#8f8067', 'editorCursor.foreground': '#8a4b16' });
+  theme('studio-midnight', 'vs-dark', { keyword: '7db4ff bold', function: 'd9a8ff', type: '7fe3c4', string: 'ffc08a', number: 'ff9ecb', comment: '98a3b8 italic', namespace: 'b9c8e0', column: 'f4f6fa', identifier: 'f4f6fa', 'identifier.quote': 'f4f6fa', operator: 'c3ccdb', 'variable.param': 'ff8f8f bold' },
+    { 'editor.background': '#000000', 'editorLineNumber.foreground': '#7a8599', 'editor.lineHighlightBackground': '#10131a', 'editor.selectionBackground': '#28508a', 'editorGhostText.foreground': '#8d98ad', 'editorCursor.foreground': '#7db4ff' });
+  theme('studio-forest', 'vs-dark', { keyword: '8fd18a bold', function: 'd8b4e8', type: '7fd1c0', string: 'f0c08a', number: 'f3a0b8', comment: '8aa191 italic', namespace: 'b4c9b8', column: 'e3ece4', identifier: 'e3ece4', 'identifier.quote': 'e3ece4', operator: 'a3b7a8', 'variable.param': 'ff9f8e bold' },
+    { 'editor.background': '#16211b', 'editorLineNumber.foreground': '#647a6b', 'editor.lineHighlightBackground': '#1c2a22', 'editor.selectionBackground': '#33603f', 'editorGhostText.foreground': '#829a89', 'editorCursor.foreground': '#8fd18a' });
 
   const K = monaco.languages.CompletionItemKind;
   const RULE = monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet;

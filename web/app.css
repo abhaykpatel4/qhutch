@@ -9,6 +9,20 @@
   --brand:#5cb8d2; --brand-ink:#0c1d26; --run:#f0b429; --ok:#6cc796; --bad:#ff9b8f; --bad-bg:#40282a; --sel:#28566a;
   --shadow:0 12px 40px rgba(0,0,0,.5); color-scheme:dark;
 }
+[data-theme=paper]{
+  --bg:#fbf5e9; --panel:#f3ead8; --raise:#fffaf0; --ink:#33291c; --soft:#6b5b45; --line:#dccfb6; --hover:#ebdfc8;
+  --brand:#8a4b16; --brand-ink:#fff; --run:#8f5500; --ok:#3d6b23; --bad:#a8261c; --bad-bg:#f8e1d6; --sel:#f0d9b4;
+}
+[data-theme=midnight]{
+  --bg:#000; --panel:#0d0f14; --raise:#171a21; --ink:#f4f6fa; --soft:#a9b2c3; --line:#2c313d; --hover:#1e222c;
+  --brand:#7db4ff; --brand-ink:#04101f; --run:#ffc043; --ok:#6fdc8c; --bad:#ff8f8f; --bad-bg:#3a1518; --sel:#1f3d66;
+  --shadow:0 12px 40px rgba(0,0,0,.7); color-scheme:dark;
+}
+[data-theme=forest]{
+  --bg:#16211b; --panel:#1c2a22; --raise:#23342a; --ink:#e3ece4; --soft:#a3b7a8; --line:#33483b; --hover:#2a3e32;
+  --brand:#8fd18a; --brand-ink:#0d1a10; --run:#f0c14b; --ok:#8fd18a; --bad:#ff9f8e; --bad-bg:#40261f; --sel:#2f5a3d;
+  --shadow:0 12px 40px rgba(0,0,0,.5); color-scheme:dark;
+}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
@@ -27,6 +41,7 @@ button.link:hover{background:none}
 input:not([type=checkbox]):not([type=radio]),select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:4px 8px}
 :focus-visible{outline:2px solid var(--brand);outline-offset:1px}
 .grow{flex:1}.soft{color:var(--soft)}.bad{color:var(--bad)}.ok{color:var(--ok)}
+a{color:var(--brand);text-underline-offset:2px}
 code,.code{font-family:var(--code);font-size:.92em}
 
 #app{height:100%;display:flex;flex-direction:column}
@@ -221,6 +236,29 @@ dialog.pv{width:min(1360px,96vw);height:min(860px,92vh);overflow:hidden}
 #claude header select{min-width:0;max-width:60%;font-weight:650}
 @media (max-width:700px){.set{flex-direction:column}.set nav{width:auto;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:6px}.set nav button{flex:none}.set .page{padding:2px 14px 24px}.set .f{grid-template-columns:1fr;gap:4px}.set .f>span:empty{display:none}.set .f>div{margin-bottom:8px}}
 #offline{background:var(--bad);color:#fff;padding:9px 16px;text-align:center;position:relative;z-index:60}
-[data-theme=dark] #offline{color:#16232d}
+[data-mode=dark] #offline{color:#16232d}
 .screen{height:100vh;display:grid;place-items:center;background:var(--panel)}.screen>div{max-width:460px;padding:24px;text-align:center}.screen h1{font-size:23px;margin:14px 0 6px}.screen p{color:var(--soft);margin:0 0 10px}
 body:has(#offline) #app{height:calc(100% - 42px)}
+
+/* left panel: full names, short tabs when narrow, and out of the way when unpinned */
+#side{container-type:inline-size}
+#side-tabs{align-items:center}#side-tabs .ini{display:none}
+#side-tabs #side-pin{flex:none;width:28px;padding:4px 0;display:grid;place-items:center}
+@container (max-width:262px){#side-tabs .word{display:none}#side-tabs .ini{display:inline}}
+#side .node{position:relative}
+#side .node.table{align-items:flex-start;padding-top:3px;padding-bottom:3px}
+#side .node.table .t{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+#side .node .t small{display:block;color:var(--soft);font-size:11.5px;line-height:1.3}
+#side .acts{position:absolute;right:4px;top:1px;display:none;background:var(--raise);border:1px solid var(--line);border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.14)}
+#side .node:hover>.acts,#side .node:focus-visible>.acts,#side .acts:focus-within{display:flex}
+#side .acts .act{visibility:visible;padding:1px 8px}
+#body{position:relative}
+#rail{width:36px;flex:none;display:none;flex-direction:column;align-items:center;gap:2px;padding:6px 0;background:var(--panel);border-right:1px solid var(--line)}
+#rail button{width:28px;height:28px;padding:0;display:grid;place-items:center;font-weight:650;color:var(--soft)}
+#rail button[aria-pressed=true]{background:var(--sel);color:var(--ink)}
+.unpinned #rail{display:flex}
+.unpinned #side,.unpinned [data-split=side]{display:none}
+.unpinned.peek #side{display:flex;position:absolute;left:36px;top:0;bottom:0;z-index:25;box-shadow:var(--shadow);border-right:1px solid var(--line)}
+.duo{display:flex}.duo button:first-child{border-radius:5px 0 0 5px}.duo button:last-child{border-radius:0 5px 5px 0;border-left:0;padding:4px 8px}
+#side .node.table:has(small)>.acts{top:auto;bottom:1px}
+#side .acts .act{line-height:1.35}
