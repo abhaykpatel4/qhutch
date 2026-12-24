@@ -377,7 +377,7 @@ async function listen() {
 // --- start
 async function boot() {
   const st = await api('state');
-  Object.assign(app, { settings: st.settings, remote: !!st.remote, name: APP, bridge: st.bridge, version: st.version, startup: st.startup, shortcuts: st.shortcuts, os: st.os, launcher: st.launcher });
+  Object.assign(app, { settings: st.settings, remote: !!st.remote, name: APP, bridge: st.bridge, version: st.version, repo: st.repo, startup: st.startup, shortcuts: st.shortcuts, os: st.os, launcher: st.launcher });
   document.body.classList.toggle('remote', app.remote);
   setup(monaco, () => app.settings);
   app.editor = monaco.editor.create($('#editor'), { ...app.editorOptions(), model: null, automaticLayout: true, fixedOverflowWidgets: true, quickSuggestions: { other: true, comments: false, strings: false }, suggest: { showWords: false, preview: false, localityBonus: false }, inlineSuggest: { enabled: true }, ariaLabel: 'SQL editor' });

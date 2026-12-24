@@ -242,5 +242,9 @@ function about() {
   return [h('div', { class: 'row', style: 'margin-top:20px' }, h('img', { src: '/icon.svg', alt: '', width: 48, height: 48 }), h('div', {}, h('div', { style: 'font-size:20px;font-weight:700' }, APP), h('div', { class: 'soft' }, `Version ${app.version}`))),
     h('p', { style: 'margin-top:14px' }, document.querySelector('meta[name=description]').content + '. It runs on this computer and has no server of its own.'),
     h('p', {}, 'Your connections, passwords, sheet links, history and saved queries are kept in your user folder, never in the app folder.'),
-    h('p', { class: 'soft' }, 'Uses the Monaco editor (MIT) and the Hanken Grotesk and JetBrains Mono fonts (SIL Open Font License). Trino is a trademark of the Trino Software Foundation. This app is independent and not endorsed by it.')];
+    app.repo ? [h('h3', {}, 'Open source'), h('p', {}, `${APP} is free and open source under the MIT licence.`), h('div', { class: 'f', style: 'grid-template-columns:150px minmax(0,1fr)' },
+      [['Source code', '', app.repo.replace('https://', '')], ['New versions', '/releases', 'Downloads and what changed'], ['Guide', '#readme', 'How to set it up'], ['Report a problem', '/issues', 'Open an issue on GitHub'], ['Licence', '/blob/main/LICENSE', 'MIT']]
+        .flatMap(([label, path, text]) => [h('span', {}, label), h('a', { href: app.repo + path, target: '_blank', rel: 'noreferrer' }, text)])),
+      h('p', { class: 'soft' }, 'Issues are public, so leave out company names, table names and data.')] : null,
+    h('p', { class: 'soft' }, 'Uses the Monaco editor (MIT) and the Hanken Grotesk and JetBrains Mono fonts (SIL Open Font License). Trino is a trademark of the Trino Software Foundation. This app is independent and not endorsed by it.')].flat();
 }

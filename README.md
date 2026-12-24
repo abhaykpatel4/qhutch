@@ -93,7 +93,7 @@ python tests/test_private.py   # fails if anything personal would be published
 
 To build the app, install PyInstaller and run `packaging\build.bat`, or `packaging/build.sh` on Mac and Linux. To publish a version, change `VERSION` in `studio/brand.py`, then push a matching tag such as `v0.3.1`; GitHub tests, builds and releases it for all three systems.
 
-To rename the app, edit `web/brand.json`, `web/icon.svg` and the files in `packaging`.
+To rename the app or point it at your own repository, edit `web/brand.json`, `web/icon.svg` and the files in `packaging`.
 
 ## Credits
 

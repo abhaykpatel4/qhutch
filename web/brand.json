@@ -1,5 +1,6 @@
 {
   "name": "QHutch",
   "slug": "qhutch",
-  "tagline": "A local SQL workbench for Trino"
+  "tagline": "A local SQL workbench for Trino",
+  "repo": "https://github.com/abhaykpatel4/qhutch"
 }

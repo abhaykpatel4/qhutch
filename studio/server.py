@@ -8,7 +8,7 @@ from datetime import datetime
 
 from . import claude, export, push, sheets, shortcuts, startup
 from .lan import ALLOWED, SETTINGS, Lan, private
-from .brand import NAME, ROOT, SLUG, TAGLINE, VERSION
+from .brand import NAME, REPO, ROOT, SLUG, TAGLINE, VERSION
 from .system import FROZEN, OS
 from .formatter import format_sql
 from .store import HOME, Store
@@ -471,9 +471,9 @@ class Handler(BaseHTTPRequestHandler):
     # --- API
     def api_state(self, b):
         if self.remote:
-            return {"settings": remote_settings(self.st), "tabs": self.st.store.get("tabs:remote"), "version": VERSION, "os": OS, "launcher": NAME, "remote": True}
+            return {"settings": remote_settings(self.st), "tabs": self.st.store.get("tabs:remote"), "version": VERSION, "repo": REPO, "os": OS, "launcher": NAME, "remote": True}
         return {"settings": public_settings(self.st), "tabs": self.st.store.get("tabs"),
-                "bridge": claude.bridge_command(), "version": VERSION, "startup": startup.status(), "shortcuts": shortcuts.status(),
+                "bridge": claude.bridge_command(), "version": VERSION, "repo": REPO, "startup": startup.status(), "shortcuts": shortcuts.status(),
                 "os": OS,
                 "launcher": NAME if FROZEN else "start.bat" if OS == "windows" else "app.py"}
 
