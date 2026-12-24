@@ -45,7 +45,7 @@ function connections() {
   const out = h('p', { role: 'status', style: 'white-space:pre-wrap' });
   const pw = h('div', { style: 'display:contents' });
   const auth = pick([['password', 'User ID and password'], ['browser', 'Google / company sign-in in the browser'], ['jwt', 'Access token'], ['none', 'None']], p.auth || 'password', () => secrets());
-  const secrets = () => pw.replaceChildren(...(['password', 'jwt'].includes(auth.value) ? field(auth.value === 'jwt' ? 'Token' : 'Password', secret, 'Encrypted for your Windows user on this PC.')
+  const secrets = () => pw.replaceChildren(...(['password', 'jwt'].includes(auth.value) ? field(auth.value === 'jwt' ? 'Token' : 'Password', secret, app.os === 'windows' ? 'Encrypted for your Windows user on this computer.' : 'Kept in your home folder, readable only by your user. It is not encrypted.')
     : auth.value === 'browser' ? [h('span'), h('div', { class: 'soft' }, p.signedIn ? h('span', {}, 'Signed in. ', h('button', { class: 'link', type: 'button', onclick: async () => { await api('profile/signout', { id: p.id }); await app.reload(); draw(); } }, 'Sign out')) : 'Trino opens a sign-in page the first time you connect. Leave User ID empty unless told otherwise.')] : []));
   secrets();
   const save = async (e, test) => {
@@ -71,7 +71,7 @@ function connections() {
     field('Source name', f.source, 'Sent to Trino with every query.'), field('Time zone', f.timezone, 'For example Asia/Kolkata.'), field('Session properties', props, 'One per line, as name=value.'), field('CA file', f.caFile), h('span'), verify)),
   out, h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save and connect'),
     isNew ? null : h('button', { class: 'plain', type: 'button', onclick: async () => {
-      if (!await ask('Delete this connection?', h('p', {}, `"${p.name}" and its saved password will be removed from this PC.`), [['Cancel', null], ['Delete', 'yes', 'primary']])) return;
+      if (!await ask('Delete this connection?', h('p', {}, `"${p.name}" and its saved password will be removed from this computer.`), [['Cancel', null], ['Delete', 'yes', 'primary']])) return;
       app.settings = await api('profile/delete', { id: p.id }); editing = undefined; app.connChanged(); draw();
     } }, 'Delete')));
   return [h('h3', {}, isNew ? 'New connection' : 'Connection'),
@@ -82,7 +82,7 @@ function connections() {
 function editor() {
   const s = app.settings;
   return [h('h3', {}, 'Editor'), h('div', { class: 'f' },
-    field('Theme', pick([['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as Windows']], s.theme, v => put({ theme: v }))),
+    field('Theme', pick([['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as the system']], s.theme, v => put({ theme: v }))),
     field('Text size', pick([11, 12, 13, 14, 15, 16, 18, 20].map(x => [x, x]), s.fontSize, v => put({ fontSize: +v }))),
     h('span'), check('Suggest the next line as grey text', s.ghostText, v => put({ ghostText: v }), 'Learned from your own queries. Press Tab to accept.'),
     h('span'), check('Notify me when a query finishes in the background', s.notify, async v => { if (v && 'Notification' in window && Notification.permission !== 'granted') await Notification.requestPermission(); put({ notify: v }); }, 'Notification' in window && Notification.permission !== 'granted' ? 'Chrome has not been given permission yet. Turn this off and on to allow it.' : ''),
@@ -96,7 +96,7 @@ function safety() {
     h('span'), check('Ask before DROP, DELETE and similar', s.confirmDestructive, v => put({ confirmDestructive: v })),
     h('span'), check('Warn when a partition filter is missing', s.partitionGuard, v => put({ partitionGuard: v })),
     field('Partition columns', h('input', { value: s.partitionColumns, spellcheck: false, onchange: e => put({ partitionColumns: e.target.value }) }), "Separated by commas. Used where Trino doesn't mark the partition itself, such as views.")),
-  h('h3', {}, 'History'), h('p', {}, 'Your past runs stay on this PC and feed your suggestions.'),
+  h('h3', {}, 'History'), h('p', {}, 'Your past runs stay on this computer and feed your suggestions.'),
   h('button', { class: 'plain', onclick: async () => { if (await ask('Clear all history?', h('p', {}, 'This cannot be undone. Saved queries and imported queries stay.'), [['Cancel', null], ['Clear history', 'yes', 'primary']])) { await api('history/clear'); toast('History cleared'); app.sideRefresh('history'); } } }, 'Clear history')];
 }
 
@@ -138,7 +138,7 @@ function base() {
   } });
   const cid = h('input', { value: s.googleClientId, spellcheck: false }), csec = h('input', { type: 'password', autocomplete: 'new-password', placeholder: s.hasGoogleSecret ? 'Saved. Type to replace it.' : '' });
   const run = (btn, label, f) => busy(btn, label, f).catch(e => toast(e.message, true));
-  return [h('h3', {}, 'Your queries'), h('p', {}, 'Joins, filters and next lines are suggested from these. They are read on this PC, without AI.'),
+  return [h('h3', {}, 'Your queries'), h('p', {}, 'Joins, filters and next lines are suggested from these. They are read on this computer, without AI.'),
     s.sources.length ? s.sources.map(x => h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', {}, x.name), x.type === 'gsheet' ? h('button', { class: 'plain', onclick: e => run(e.currentTarget, 'Syncing…', async () => took(await api('source/sync', { id: x.id }))) }, 'Sync now') : null,
       h('button', { class: 'plain', onclick: async e => { const b = e.currentTarget; if (await ask('Remove this source?', h('p', {}, `The queries from "${x.name}" will no longer be suggested. The original stays as it is.`), [['Cancel', null], ['Remove', 'yes', 'primary']])) run(b, 'Removing…', async () => took(await api('source/delete', { id: x.id }))); } }, 'Remove')),
     h('div', { class: x.error ? 'bad' : 'soft' }, x.error || `${num(x.count || 0)} queries, updated ${ago(x.synced)}`))) : h('p', { class: 'soft' }, 'Nothing added yet.'),
@@ -162,13 +162,13 @@ function claude() {
     } catch (x) { toast(x.message, true); }
   }) }, 'Test connection');
   const steps = installed => [h('div', { class: 'card' }, h('h3', { style: 'margin-top:4px' }, 'How to connect'), h('ol', { style: 'padding-left:20px;margin:0' },
-    installed ? null : h('li', {}, h('b', {}, 'Install Claude Code. '), 'Press Start, type PowerShell, open it, then paste this and press Enter:', cmd('irm https://claude.ai/install.ps1 | iex')),
-    h('li', {}, h('b', {}, 'Sign in. '), installed ? h('span', {}, h('button', { class: 'plain', onclick: async e => { try { await api('claude/signin'); toast('A sign-in window opened. Finish there, then press Test connection.'); } catch (x) { toast(x.message, true); } } }, 'Open sign-in'), ' or run this in PowerShell:') : 'In a new PowerShell window, run:', cmd('claude auth login')),
+    installed ? null : h('li', {}, h('b', {}, 'Install Claude Code. '), app.os === 'windows' ? 'Press Start, type PowerShell, open it, then paste this and press Enter:' : 'Open Terminal, paste this and press Enter:', cmd(app.os === 'windows' ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash')),
+    h('li', {}, h('b', {}, 'Sign in. '), installed ? h('span', {}, h('button', { class: 'plain', onclick: async e => { try { await api('claude/signin'); toast('A sign-in window opened. Finish there, then press Test connection.'); } catch (x) { toast(x.message, true); } } }, 'Open sign-in'), ` or run this in ${app.os === 'windows' ? 'PowerShell' : 'Terminal'}:`) : 'In a new window of the same kind, run:', cmd('claude auth login')),
     h('li', {}, 'Your browser opens. Choose the Claude account that has your Pro, Max, Team or Enterprise plan, and press Authorize. If the terminal asks for a code, copy it from the browser and paste it there.'),
     h('li', {}, 'Come back here and press ', h('b', {}, 'Test connection'), '.')),
   h('p', { class: 'soft', style: 'margin:10px 0 0' }, 'No API key is needed, and use counts towards your normal plan limits. If your company manages Claude, you may need the company sign-in: claude auth login --sso'))];
   api('claude/status').then(r => {
-    if (!r.installed) { st.className = 'bad'; st.textContent = "Claude Code wasn't found on this PC."; help.replaceChildren(...steps(false)); return; }
+    if (!r.installed) { st.className = 'bad'; st.textContent = "Claude Code wasn't found on this computer."; help.replaceChildren(...steps(false)); return; }
     st.className = r.signedIn === false ? 'bad' : 'soft';
     st.textContent = r.signedIn === false ? 'Claude Code is installed but not signed in.' : `Claude Code is installed${r.account ? ', signed in as ' + r.account : ''}. A sign-in can expire, so test it if the panel gives an error.`;
     if (r.signedIn === false) help.replaceChildren(...steps(true));
@@ -187,10 +187,10 @@ function claude() {
 // --- start and stop
 function start() {
   const u = app.startup, running = app.tabs.flatMap(t => t.runs).filter(live).length;
-  const set = async on => { try { app.startup = await api('startup', { on }); toast(on ? `${APP} will start when you sign in to Windows` : `${APP} no longer starts with Windows`); } catch (e) { toast(e.message, true); } draw(); };
-  return [h('h3', {}, 'Start with Windows'),
-    u.supported ? check(`Start ${APP} when I sign in to Windows`, u.on, set, 'It runs quietly in the background, without opening the browser. It does not connect to Trino until you open it.') : h('p', { class: 'soft' }, 'Available on Windows only.'),
-    u.other ? h('p', { class: 'note' }, 'Another copy starts with Windows now. Switch this on to use this copy instead: ', h('code', {}, u.other)) : null,
+  const set = async on => { try { app.startup = await api('startup', { on }); toast(on ? `${APP} will start when you sign in` : `${APP} no longer starts by itself`); } catch (e) { toast(e.message, true); } draw(); };
+  return [h('h3', {}, 'Start by itself'),
+    check(`Start ${APP} when I sign in to this computer`, u.on, set, 'It runs quietly in the background, without opening the browser. It does not connect to Trino until you open it.'),
+    u.other ? h('p', { class: 'note' }, 'Another copy starts at sign-in now. Switch this on to use this copy instead: ', h('code', {}, u.other)) : null,
     h('p', { style: 'margin-top:12px' }, 'Bookmark ', h('a', { href: location.origin }, location.origin), ' to open it at any time.'),
     h('h3', {}, 'Stop'), h('p', {}, 'Closing the browser tab leaves the app running, so your queries can finish.'),
     h('button', { class: 'plain', onclick: async () => {
@@ -200,7 +200,7 @@ function start() {
 }
 function about() {
   return [h('div', { class: 'row', style: 'margin-top:20px' }, h('img', { src: '/icon.svg', alt: '', width: 48, height: 48 }), h('div', {}, h('div', { style: 'font-size:20px;font-weight:700' }, APP), h('div', { class: 'soft' }, `Version ${app.version}`))),
-    h('p', { style: 'margin-top:14px' }, document.querySelector('meta[name=description]').content + '. It runs on this PC and has no server of its own.'),
-    h('p', {}, 'Your connections, passwords, sheet links, history and saved queries are kept in your Windows user folder, never in the app folder.'),
+    h('p', { style: 'margin-top:14px' }, document.querySelector('meta[name=description]').content + '. It runs on this computer and has no server of its own.'),
+    h('p', {}, 'Your connections, passwords, sheet links, history and saved queries are kept in your user folder, never in the app folder.'),
     h('p', { class: 'soft' }, 'Uses the Monaco editor (MIT) and the Hanken Grotesk and JetBrains Mono fonts (SIL Open Font License). Trino is a trademark of the Trino Software Foundation. This app is independent and not endorsed by it.')];
 }

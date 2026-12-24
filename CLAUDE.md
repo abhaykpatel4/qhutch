@@ -1,6 +1,6 @@
 # QHutch: build brief
 
-A local SQL workbench for Trino, meant to be public on GitHub. A Python server runs on the user's PC; the browser shows the UI.
+A local SQL workbench for Trino, meant to be public on GitHub. A Python server runs on the user's computer (Windows, Mac or Linux); the browser shows the UI.
 Personal and company details belong in `CLAUDE.local.md` in the parent folder, outside this repository, never here.
 
 ## Status
@@ -17,8 +17,9 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 | Suggestions from past SQL | `studio/suggest.py` | Joins and next lines work in the editor. Tried on the real query sheet: about 2,600 statements indexed in 2 s. |
 | Google Sheets and file import | `studio/sheets.py` | Google sign-in and live sync work on a real sheet. |
 | Adding queries to a sheet | `studio/push.py`, `web/push.js` | Tested against a sheet in memory. Not yet run on a real sheet. |
-| Start with Windows, stop | `studio/startup.py` | Run key for the current user, off by default. Tested from source and as the .exe. |
-| Windows .exe and release | `packaging/`, `.github/workflows/release.yml` | One windowed file; no console, so output goes to `app.log` in the data folder. A `v*` tag builds and publishes it. |
+| Start at sign-in, stop | `studio/startup.py` | Run key, LaunchAgent or autostart file; off by default. Tested from source and packaged. |
+| System differences | `studio/system.py` | Certificates, library paths, and the Mac app's hand-over to a second process. |
+| Packaged apps and release | `packaging/`, `.github/workflows/release.yml` | Every push builds and tests Windows, Mac (both chips) and Linux. A `v*` tag publishes them. Without a console, output goes to `app.log` in the data folder. |
 | Name, tagline, version | `web/brand.json`, `studio/brand.py` | One place to rename the app. |
 | Claude panel backend | `studio/claude.py` | Starts Claude Code; no answer seen yet because its sign-in had expired. |
 | Tools for Claude Desktop (MCP) | `studio/bridge.py` | Propose, approve and reject tried in the page. |
@@ -59,5 +60,5 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 
 - Start: `start.bat` or `python app.py`
 - Test: `python tests/test_smoke.py`, `python tests/test_push.py`, `python tests/test_startup.py`, `python tests/test_private.py`
-- Build the .exe: `packaging\build.bat`
+- Build the app: `packaging\build.bat`, or `packaging/build.sh` on Mac and Linux
 - User data: `~/.qhutch`, or `~/.trino-studio` for anyone who used the app under its first name

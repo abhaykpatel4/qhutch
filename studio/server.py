@@ -1,5 +1,5 @@
 """Local web server. Listens on this computer only."""
-import html, json, mimetypes, os, re, secrets, sys, threading, time, traceback, urllib.request, uuid, webbrowser
+import html, json, mimetypes, os, re, secrets, signal, sys, threading, time, traceback, urllib.request, uuid, webbrowser
 from collections import OrderedDict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -8,6 +8,7 @@ from datetime import datetime
 
 from . import claude, export, push, sheets, startup
 from .brand import NAME, ROOT, SLUG, TAGLINE, VERSION
+from .system import FROZEN, OS
 from .formatter import format_sql
 from .store import HOME, Store
 from .suggest import Engine
@@ -440,7 +441,8 @@ class Handler(BaseHTTPRequestHandler):
     def api_state(self, b):
         return {"settings": public_settings(self.st), "tabs": self.st.store.get("tabs"), "parquet": export.has_parquet(),
                 "bridge": claude.bridge_command(), "version": VERSION, "startup": startup.status(),
-                "launcher": SLUG if getattr(sys, "frozen", False) else "start.bat"}
+                "os": OS,
+                "launcher": NAME if FROZEN else "start.bat" if OS == "windows" else "app.py"}
 
     def api_tabs(self, b):
         self.st.store.put("tabs", b)
@@ -449,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             return startup.set_on(bool(b["on"]))
         except (ImportError, OSError) as e:
-            raise UserError(f"Windows didn't allow the change: {e}")
+            raise UserError(f"The change couldn't be made: {e}")
 
     def api_quit(self, b):
         threading.Timer(0.3, self.server.shutdown).start()
@@ -735,9 +737,12 @@ def serve(port=8765, open_browser=True):
     (HOME / "server.json").write_text(json.dumps({"port": st.port, "token": st.token}))
     url = f"http://127.0.0.1:{st.port}/"
     print(f"{NAME} is running at {url}\nTo stop it: Settings, Start and stop."
-          + ("" if getattr(sys, "frozen", False) else " Or close this window."))
+          + ("" if FROZEN else " Or close this window."))
     if open_browser:
         threading.Timer(0.4, webbrowser.open, (url,)).start()
+    def ask_to_stop(*a):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, ask_to_stop)  # signing out on Mac and Linux: end running queries first
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

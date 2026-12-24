@@ -1,15 +1,22 @@
-A local SQL workbench for Trino. Runs on your own PC and opens in your browser.
+A local SQL workbench for Trino. It runs on your own computer and opens in your browser. **New in 0.3.0: Mac and Linux.**
 
-**Windows:** download `QHutch.exe` below and double-click it. Nothing to install. The file isn't signed, so Windows may show a "Windows protected your PC" notice; choose **More info**, then **Run anyway**. To check the download, compare it with `QHutch.exe.sha256`. GitHub built it from this source.
+| Your computer | Download |
+| --- | --- |
+| Windows | `QHutch.exe` |
+| Mac with an M-series chip | `QHutch-mac-apple-silicon.zip` |
+| Mac with an Intel chip | `QHutch-mac-intel.zip` |
+| Linux, 64-bit Intel or AMD | `qhutch-linux-x86_64.tar.gz` |
 
-**Mac, Linux, or from source:** see the README.
+There is nothing else to install. The apps aren't signed, so Windows and Mac ask you to confirm the first time:
 
-In this first release:
+- **Windows:** double-click it. If "Windows protected your PC" appears, choose **More info**, then **Run anyway**.
+- **Mac:** unzip it, move QHutch to **Applications** and open it. When macOS says it can't check the app, press **Done**, then go to **System Settings, Privacy & Security** and press **Open Anyway**.
+- **Linux:** run `tar -xzf qhutch-linux-x86_64.tar.gz`, then `./qhutch`. Needs glibc 2.35 or newer, such as Ubuntu 22.04.
 
-- Query tabs that run side by side, with live progress in % and a Kill button that ends the query on the cluster
-- Suggestions for tables, columns, and joins you have used before
-- Saved queries by project, which can also be added to a Google Sheet
-- Optional Claude panel that uses your own Claude Code sign-in
-- Optional start with Windows (Settings, Start and stop)
+GitHub built these files from this source. `SHA256SUMS.txt` lets you check a download.
 
-Still new: adding to Google Sheets and the Claude panel have been tested mainly against stand-ins. Try them on a copy of your sheet first.
+What changed:
+
+- Mac and Linux versions, tested automatically on GitHub's computers. Nobody has used them day to day yet, so please report problems.
+- QHutch can start by itself when you sign in, now on all three systems (Settings, Start and stop)
+- On Mac and Linux, saved passwords are readable only by your user but **not encrypted**. On Windows they are encrypted.

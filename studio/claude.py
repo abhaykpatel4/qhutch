@@ -1,8 +1,9 @@
 """Claude panel. Talks to the Claude Code program on this computer, using your own Claude login. No API key."""
-import glob, json, os, re, shutil, subprocess, sys, threading
+import glob, json, os, re, shlex, shutil, subprocess, sys, threading
 
 from .brand import NAME, SLUG
 from .store import HOME
+from .system import OS
 
 SYSTEM = f"""You are the SQL assistant inside {NAME}, a local Trino editor used by a data analyst.
 The dialect is Trino. Each message carries the SQL of the open tab and, when known, the columns of its tables.
@@ -26,7 +27,8 @@ def find(path=""):
         return hit
     h = os.path.expanduser("~")
     for c in [f"{h}/.local/bin/claude.exe", f"{h}/.local/bin/claude", f"{os.environ.get('APPDATA', '')}/npm/claude.cmd",
-              f"{h}/.claude/local/claude.exe", f"{h}/.claude/local/claude"]:
+              f"{h}/.claude/local/claude.exe", f"{h}/.claude/local/claude",
+              "/opt/homebrew/bin/claude", "/usr/local/bin/claude", f"{h}/.npm-global/bin/claude"]:
         for g in glob.glob(c):
             return g
     return None
@@ -46,6 +48,9 @@ def environment():
     env = dict(os.environ)
     env["QHUTCH_HOME"] = str(HOME)
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"  # the .exe starts afresh when Claude launches it as a tool
+    if OS != "windows":  # apps opened from the desktop don't get the terminal's PATH
+        have = env.get("PATH", "").split(os.pathsep)
+        env["PATH"] = os.pathsep.join(have + [p for p in (os.path.expanduser("~/.local/bin"), "/opt/homebrew/bin", "/usr/local/bin") if p not in have])
     # Use the Claude login, not a metered API key that happens to be set on this computer.
     for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
         env.pop(k, None)
@@ -76,9 +81,20 @@ def sign_in(path=""):
     exe = find(path)
     if not exe:
         raise RuntimeError("Claude Code wasn't found on this computer.")
-    if sys.platform != "win32":
-        raise RuntimeError("Open a terminal and run: claude auth login")
-    subprocess.Popen([exe, "auth", "login"], env=environment(), creationflags=subprocess.CREATE_NEW_CONSOLE)
+    if OS == "windows":
+        subprocess.Popen([exe, "auth", "login"], env=environment(), creationflags=subprocess.CREATE_NEW_CONSOLE)
+        return
+    if OS == "mac":  # Terminal opens .command files, with no extra permission to grant
+        f = HOME / "claude-sign-in.command"
+        f.write_text(f"#!/bin/sh\nexec {shlex.quote(exe)} auth login\n", encoding="utf-8")
+        f.chmod(0o700)
+        subprocess.run(["open", str(f)], check=True)
+        return
+    for term, flag in (("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"), ("xterm", "-e")):
+        if shutil.which(term):
+            subprocess.Popen([term, flag, exe, "auth", "login"], env=environment(), start_new_session=True)
+            return
+    raise RuntimeError("Open a terminal and run: claude auth login")
 
 
 class Chat:

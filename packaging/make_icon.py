@@ -1,4 +1,4 @@
-"""Draw web/icon.svg's shape as packaging/app.ico. Needs Pillow: python packaging/make_icon.py"""
+"""Draw web/icon.svg's shape as packaging/app.ico and app.icns. Needs Pillow: python packaging/make_icon.py"""
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -15,3 +15,4 @@ d.arc((3.5 * S, 3.5 * S, 28.5 * S, 28.5 * S), 180, 360, "white", 3 * S)
 line(5, 16, 5, 26, "white"); line(27, 16, 27, 26, "white")
 line(11, 17, 21, 17, "#f0b429"); line(11, 22, 17, 22, "#f0b429"); dot(21, 22, "white")
 im.save(Path(__file__).with_name("app.ico"), sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
+im.save(Path(__file__).with_name("app.icns"))

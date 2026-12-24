@@ -364,7 +364,7 @@ async function listen() {
 // --- start
 async function boot() {
   const st = await api('state');
-  Object.assign(app, { settings: st.settings, parquet: st.parquet, bridge: st.bridge, version: st.version, startup: st.startup, launcher: st.launcher });
+  Object.assign(app, { settings: st.settings, parquet: st.parquet, bridge: st.bridge, version: st.version, startup: st.startup, os: st.os, launcher: st.launcher });
   setup(monaco, () => app.settings);
   app.editor = monaco.editor.create($('#editor'), { ...app.editorOptions(), model: null, automaticLayout: true, fixedOverflowWidgets: true, quickSuggestions: { other: true, comments: false, strings: false }, suggest: { showWords: false, preview: false, localityBonus: false }, inlineSuggest: { enabled: true }, ariaLabel: 'SQL editor' });
   marks = app.editor.createDecorationsCollection();

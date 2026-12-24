@@ -3,3 +3,5 @@
 *.ico binary
 *.woff2 binary
 web/vendor/** -text
+*.sh text eol=lf
+*.icns binary
