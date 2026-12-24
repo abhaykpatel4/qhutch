@@ -280,7 +280,7 @@ function start() {
     h('h3', {}, 'Stop'), h('p', {}, 'Closing the browser tab leaves the app running, so your queries can finish.'),
     h('button', { class: 'plain', onclick: async () => {
       if (!await ask(`Stop ${APP}?`, h('p', {}, running ? 'Running queries will be killed. Your tabs are saved.' : 'Your tabs are saved.'), [['Cancel', null], ['Stop', 'yes', 'primary']])) return;
-      try { await api('tabs', app.snapshot()); await api('quit'); document.body.replaceChildren(h('p', { style: 'padding:40px;font-size:17px' }, `${APP} has stopped. You can close this tab.`)); } catch (e) { toast(e.message, true); }
+      try { await api('tabs', app.snapshot()); app.stopped = true; await api('quit'); app.showStopped(); } catch (e) { app.stopped = false; toast(e.message, true); }
     } }, `Stop ${APP}`)].flat();
 }
 function about() {

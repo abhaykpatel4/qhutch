@@ -220,3 +220,7 @@ dialog.pv{width:min(1360px,96vw);height:min(860px,92vh);overflow:hidden}
 @media (max-width:760px){.pv-side{width:180px}}
 #claude header select{min-width:0;max-width:60%;font-weight:650}
 @media (max-width:700px){.set{flex-direction:column}.set nav{width:auto;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:6px}.set nav button{flex:none}.set .page{padding:2px 14px 24px}.set .f{grid-template-columns:1fr;gap:4px}.set .f>span:empty{display:none}.set .f>div{margin-bottom:8px}}
+#offline{background:var(--bad);color:#fff;padding:9px 16px;text-align:center;position:relative;z-index:60}
+[data-theme=dark] #offline{color:#16232d}
+.screen{height:100vh;display:grid;place-items:center;background:var(--panel)}.screen>div{max-width:460px;padding:24px;text-align:center}.screen h1{font-size:23px;margin:14px 0 6px}.screen p{color:var(--soft);margin:0 0 10px}
+body:has(#offline) #app{height:calc(100% - 42px)}

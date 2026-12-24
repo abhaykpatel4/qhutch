@@ -61,6 +61,7 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 - Claude never runs a query without approval in the app. `claudeReadsRows` is on by default (first 50 rows) and must have a visible switch.
 - Claude uses the installed Claude Code login by default; an API key is a separate choice.
 - Python standard library only. Parquet is written by `studio/parquet.py`.
+- The server keeps the page's files from its start (`Web` in `server.py`), so an update can't mix old and new. Use `QHUTCH_DEV=1` while editing `web/`. `web/sw.js` only shows `web/offline.html` when the server is not running.
 - Send integers above 2^53 to the page as text (`js_safe`), or transaction IDs lose digits.
 - House SQL style is `HOUSE_STYLE` in `studio/store.py`.
 

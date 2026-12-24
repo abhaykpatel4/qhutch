@@ -72,6 +72,12 @@ try:
     a, b = look()
     assert (a["state"], a["killed"], b["state"]) == ("cancelled", True, "skipped") and time.time() - t0 < 2, (a, b)
     assert a["qid"] in json.loads(op.open(f"http://127.0.0.1:{MOCK}/seen").read())["killed"]
+    # the offline page and its helper carry the name and the build the server reports
+    build, get = api("state")["build"], lambda u: op.open(base + u).read().decode()
+    assert "Server offline" in get("/offline.html") and "__" not in get("/offline.html") and f"offline-{build}" in get("/sw.js")
+    for u in ("/../studio/store.py", "/%2e%2e/app.py", "/nothing"):
+        try: get(u); raise SystemExit("served " + u)
+        except urllib.error.HTTPError as e: assert e.code == 404
     # pivot of a finished result
     rid = api("run", {"tab": "t4", "cap": 0, "statements": [{"sql": "SELECT shop"}]})["runs"]
     while api("run/status", {"ids": rid})["runs"][0]["state"] in ("waiting", "running"):

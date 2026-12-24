@@ -352,6 +352,28 @@ def remote_settings(st):
             "sheetSetup": {k: s["sheetSetup"][k] for k in ("tab",) if k in s["sheetSetup"]}}
 
 
+class Web:
+    """The page's files, read once at start. A server that keeps running while its folder is updated then still
+    hands out the page it was made for. QHUTCH_DEV=1 reads them again on every request."""
+
+    def __init__(self):
+        self.kept = self.build = None
+
+    @property
+    def files(self):
+        if self.kept is None or os.environ.get("QHUTCH_DEV"):
+            base = ROOT / "web"
+            d = {"/" + f.relative_to(base).as_posix(): f.read_bytes() for f in sorted(base.rglob("*")) if f.is_file()}
+            self.build = hashlib.sha256(VERSION.encode() + b"".join(k.encode() + v for k, v in d.items() if not k.startswith("/vendor/"))).hexdigest()[:12]
+            for k in ("/offline.html", "/sw.js"):
+                d[k] = d[k].replace(b"__NAME__", html.escape(NAME).encode()).replace(b"__BUILD__", self.build.encode())
+            self.kept = d
+        return self.kept
+
+
+WEB = Web()
+
+
 class SheetAccess(UserError):
     code = "access"
 
@@ -403,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "Wrong host"})
         try:
             if u.path == "/":
-                page = (ROOT / "web/index.html").read_text("utf-8").replace("__TOKEN__", self.page_token()).replace("__NAME__", html.escape(NAME)).replace("__TAGLINE__", html.escape(TAGLINE))
+                page = WEB.files["/index.html"].decode().replace("__TOKEN__", self.page_token()).replace("__NAME__", html.escape(NAME)).replace("__TAGLINE__", html.escape(TAGLINE))
                 return self.reply(200, page.encode(), "text/html; charset=utf-8", {
                     "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
                     "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
@@ -431,12 +453,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, f"<!doctype html><meta charset=utf-8><title>{NAME}</title><p style='font:16px system-ui;margin:3em'>{html.escape(msg)}".encode(), "text/html; charset=utf-8")
             if u.path == "/download":
                 return self.download(q.get("t"))
-            base = (ROOT / "web").resolve()
-            f = (base / u.path.lstrip("/")).resolve()
-            if f.is_relative_to(base) and f.is_file():
+            f = Path(u.path)
+            if u.path in WEB.files:
                 ct = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2",
                       ".ttf": "font/ttf", ".svg": "image/svg+xml"}.get(f.suffix) or mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-                return self.reply(200, f.read_bytes(), ct, {"Cache-Control": "no-cache"})
+                return self.reply(200, WEB.files[u.path], ct, {"Cache-Control": "no-cache"})
             self.reply(404, {"error": "Not found"})
         except (BrokenPipeError, ConnectionError):
             pass
@@ -483,9 +504,9 @@ class Handler(BaseHTTPRequestHandler):
     # --- API
     def api_state(self, b):
         if self.remote:
-            return {"settings": remote_settings(self.st), "tabs": self.st.store.get("tabs:remote"), "version": VERSION, "repo": REPO, "email": EMAIL, "os": OS, "launcher": NAME, "remote": True}
+            return {"settings": remote_settings(self.st), "tabs": self.st.store.get("tabs:remote"), "version": VERSION, "build": WEB.build, "repo": REPO, "email": EMAIL, "os": OS, "launcher": NAME, "remote": True}
         return {"settings": public_settings(self.st), "tabs": self.st.store.get("tabs"),
-                "bridge": claude.bridge_command(), "version": VERSION, "repo": REPO, "email": EMAIL, "startup": startup.status(), "shortcuts": shortcuts.status(),
+                "bridge": claude.bridge_command(), "version": VERSION, "build": WEB.build, "repo": REPO, "email": EMAIL, "startup": startup.status(), "shortcuts": shortcuts.status(),
                 "os": OS,
                 "launcher": NAME if FROZEN else "start.bat" if OS == "windows" else "app.py"}
 
@@ -954,6 +975,7 @@ def serve(port=8765, open_browser=True):
             continue
     if not srv:
         sys.exit(f"Ports {port} to {port + 19} are all in use.")
+    WEB.files  # read before the first request, see Web
     st = Handler.st = Studio()
     st.port = srv.server_address[1]
     st.lan = Lan(st.store, st.port, lambda ip: Server((ip, st.port), Remote))

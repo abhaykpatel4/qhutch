@@ -360,17 +360,27 @@ const on = {
   async ai(d) { await app.reload(); redraw('claude'); claude.draw(); toast(d.ok ? 'Signed in to OpenRouter. Now choose a model.' : d.error, !d.ok); },
   async google(d) { await app.reload(); redraw('base'); toast(d.ok ? 'Signed in with Google' : d.error, !d.ok); },
 };
+/** The bar across the top while the server can't be reached. */
+function offlineBar(on) {
+  $('#offline')?.remove();
+  if (on) document.body.prepend(h('div', { id: 'offline', role: 'alert' }, h('b', {}, 'Server offline. '), app.remote ? `${APP} was closed, or this device left the network. ` : `${APP} isn't running. Start it again from the Start menu or its icon. `, 'This page reconnects by itself, and your tabs stay as they are.'));
+}
 async function listen() {
   let after = 0, down = false;
   for (;;) {
     try {
       const r = await api('events', { after });
       after = r.seq;
-      if (down) { down = false; toast(`${APP} is back`); saveTabs(); }
+      if (down) {
+        const st = await api('state');
+        await api('tabs', snapshot());
+        if (st.build !== app.build) return location.reload(); // it was updated in the meantime
+        down = false; offlineBar(false); toast(`${APP} is back`);
+      }
       for (const e of r.events) try { on[e.kind]?.(e.data); } catch (x) { console.error(x); }
     } catch (e) {
-      if (e.offline && !down) { down = true; toast(e.message, true); } else if (!e.offline) after = 0;
-      await new Promise(r => setTimeout(r, 3000));
+      if (e.offline && !down && !app.stopped) { down = true; offlineBar(true); } else if (!e.offline) after = 0;
+      await new Promise(r => setTimeout(r, down ? 1500 : 3000));
     }
   }
 }
@@ -378,7 +388,8 @@ async function listen() {
 // --- start
 async function boot() {
   const st = await api('state');
-  Object.assign(app, { settings: st.settings, remote: !!st.remote, name: APP, bridge: st.bridge, version: st.version, repo: st.repo, email: st.email, startup: st.startup, shortcuts: st.shortcuts, os: st.os, launcher: st.launcher });
+  if (!st.build) return outdated();
+  Object.assign(app, { build: st.build, settings: st.settings, remote: !!st.remote, name: APP, bridge: st.bridge, version: st.version, repo: st.repo, email: st.email, startup: st.startup, shortcuts: st.shortcuts, os: st.os, launcher: st.launcher });
   document.body.classList.toggle('remote', app.remote);
   setup(monaco, () => app.settings);
   app.editor = monaco.editor.create($('#editor'), { ...app.editorOptions(), model: null, automaticLayout: true, fixedOverflowWidgets: true, quickSuggestions: { other: true, comments: false, strings: false }, suggest: { showWords: false, preview: false, localityBonus: false }, inlineSuggest: { enabled: true }, ariaLabel: 'SQL editor' });
@@ -402,4 +413,16 @@ async function boot() {
   document.fonts.load('13px "JetBrains Mono Variable"').then(() => monaco.editor.remeasureFonts());
   if (!app.settings.profiles.length && !app.remote) openSettings('connections'); else if (location.hash === '#network') { history.replaceState(null, '', '/'); openSettings('network'); } else app.editor.focus();
 }
-boot().catch(e => { document.body.replaceChildren(h('div', { class: 'empty' }, `${APP} couldn't start: ${e.message}`)); console.error(e); });
+/** A page of its own instead of the app. again: keep trying until the server answers. */
+function screen(title, lines, buttons = [], again) {
+  document.querySelectorAll('dialog').forEach(d => d.remove());
+  document.body.replaceChildren(h('div', { class: 'screen' }, h('div', {}, h('img', { src: '/icon.svg', alt: '', width: 64, height: 64 }), h('h1', {}, title), lines.map(t => h('p', {}, t)), h('div', { class: 'btns', style: 'justify-content:center' }, buttons))));
+  if (again) { const t = setInterval(async () => { try { await api('state'); clearInterval(t); location.reload(); } catch (e) { if (!e.offline) { clearInterval(t); location.reload(); } } }, 1500); }
+}
+const offline = () => screen('Server offline', [`${APP} isn't running. Start it from the Start menu, its desktop icon, or the file you downloaded.`, 'This page opens by itself once it is running.'], [], true);
+app.showStopped = () => setTimeout(() => screen(`${APP} has stopped`, ['You can close this tab. If you start it again, this page opens by itself.'], [], true), 900);
+/** An older copy is still running and answers for the newer page. */
+const outdated = () => screen('Restart needed', [`${APP} was updated, but the older version is still running.`, 'Stop it here, then start it again. Running queries will be killed. Your tabs and saved queries are kept.'],
+  [h('button', { class: 'primary', onclick: async () => { try { await api('quit'); } catch (e) { if (!e.offline) return screen('Restart needed', [`The older version can't be stopped from here. Close its window, or choose Quit on its icon by the clock, then start ${APP} again.`], [], false); } setTimeout(offline, 900); } }, 'Stop the older version')]);
+boot().then(() => { if (isSecureContext && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}); })
+  .catch(e => { console.error(e); if (e.offline) offline(); else screen(`${APP} couldn't start`, [e.message], [h('button', { class: 'primary', onclick: () => location.reload() }, 'Try again')]); });

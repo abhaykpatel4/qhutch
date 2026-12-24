@@ -93,7 +93,7 @@ Connections, passwords, sheet links, history and saved queries are kept in `.qhu
 
 ## Develop
 
-Python standard library and plain JavaScript, with no build step.
+Python standard library and plain JavaScript, with no build step. The server reads the files in `web` once, when it starts; set `QHUTCH_DEV=1` to have changes show on reload.
 
 ```
 python tests/test_smoke.py     # server, against a stand-in for Trino
