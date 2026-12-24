@@ -3,7 +3,7 @@ import { h, api, toast, ask, num, copy, APP } from './lib.js';
 import { app, ACTIONS, CAPS, keyFor, combo, live } from './state.js';
 import { FROM, setupSheet } from './push.js';
 
-const PAGES = [['connections', 'Connections', connections], ['editor', 'Editor', editor], ['safety', 'Safety', safety], ['keys', 'Shortcuts', keys], ['base', 'Query base', base], ['sheet', 'Google Sheet', sheet], ['claude', 'Claude', claude], ['network', 'Network', network], ['start', 'Start and stop', start], ['about', 'About', about]];
+const PAGES = [['connections', 'Connections', connections], ['editor', 'Editor', editor], ['safety', 'Safety', safety], ['keys', 'Shortcuts', keys], ['base', 'Query base', base], ['sheet', 'Google Sheet', sheet], ['claude', 'AI', aiPage], ['network', 'Network', network], ['start', 'Start and stop', start], ['about', 'About', about]];
 const FRESH = { name: '', url: '', user: '', auth: 'password', catalog: '', schema: '', timezone: '', source: '', sessionProps: '', caFile: '', verifyTls: true, readOnly: false };
 const REMOTE = ['editor', 'about']; // what makes sense on another device
 const pages = () => app.remote ? PAGES.filter(p => REMOTE.includes(p[0])) : PAGES;
@@ -161,7 +161,7 @@ function claude() {
   const s = app.settings, st = h('p', { class: 'soft', role: 'status' }, 'Checking Claude Code…'), help = h('div');
   const test = h('button', { class: 'plain', onclick: e => busy(e.currentTarget, 'Asking Claude…', async () => {
     try {
-      const { id } = await api('claude/send', { prompt: 'Reply with the single word: ready' });
+      const { id } = await api('claude/send', { ai: 'claude', prompt: 'Reply with the single word: ready' });
       let r; do { r = await api('claude/poll', { id, have: 0 }); if (!r.done) await new Promise(x => setTimeout(x, 200)); } while (!r.done);
       if (r.error) { st.className = 'bad'; st.textContent = r.login ? 'Your Claude sign-in is missing or has expired. Follow the steps below.' : r.error; help.replaceChildren(...steps(true)); } else { st.className = 'ok'; st.textContent = 'Claude answered. You are ready to use the panel.'; help.replaceChildren(); }
     } catch (x) { toast(x.message, true); }
@@ -180,13 +180,58 @@ function claude() {
     else help.replaceChildren(h('details', {}, h('summary', { class: 'soft', style: 'cursor:pointer' }, 'How to connect or sign in again'), steps(true)));
   }).catch(e => { st.className = 'bad'; st.textContent = e.message; });
   const conf = JSON.stringify({ mcpServers: { [APP.toLowerCase()]: app.bridge } }, null, 2);
-  return [h('h3', {}, 'Claude'), st, test, help, h('div', { class: 'f' },
-    h('span'), check('Let Claude see result rows', s.claudeReadsRows, v => put({ claudeReadsRows: v }), 'Sends the first 50 rows with a question. Rows can hold customer details. When off, Claude gets only SQL, column names and errors.'),
+  return [st, test, help, h('div', { class: 'f' },
+    h('span'), rowsBox('claude', 'Claude'),
     field('Model', h('input', { value: s.claudeModel, placeholder: 'Your Claude Code default', spellcheck: false, onchange: e => put({ claudeModel: e.target.value.trim() }) })),
-    field('Claude Code path', h('input', { value: s.claudePath, placeholder: 'Found automatically', spellcheck: false, onchange: async e => { await put({ claudePath: e.target.value.trim() }); draw(); } })),
-    field('Your SQL style', h('textarea', { value: s.houseStyle, style: 'min-height:210px', onchange: e => put({ houseStyle: e.target.value }) }), 'Claude follows this when it writes SQL. The Format button has its own fixed version.')),
-  h('h3', {}, 'Claude Desktop'), h('p', {}, 'To let Claude Desktop read your open tabs and propose edits, add this to its configuration file (Settings, Developer, Edit Config). Every run still needs your approval here.'),
+    field('Claude Code path', h('input', { value: s.claudePath, placeholder: 'Found automatically', spellcheck: false, onchange: async e => { await put({ claudePath: e.target.value.trim() }); draw(); } }))),
+  h('h3', {}, 'Claude Desktop and other AI apps'), h('p', {}, 'Claude Desktop, and other apps that support MCP, can read your open tabs and propose edits. For Claude Desktop, add this to its configuration file (Settings, Developer, Edit Config). Every run still needs your approval here.'),
   h('pre', { class: 'snip' }, conf), h('button', { class: 'plain', onclick: () => copy(conf) }, 'Copy')];
+}
+const aiSet = async b => { app.settings = await api('ai/setup', b); app.aiChanged(); };
+const rowsBox = (id, name) => check(`Let ${name} see result rows`, app.settings.aiList.find(p => p.id === id).rows, async v => { try { await aiSet({ id, rows: v }); } catch (e) { toast(e.message, true); } }, `Sends the first 50 rows with a question. Rows can hold customer details. When off, ${name} gets only SQL, column names and errors.`);
+
+/** Which AI answers in the side panel, and how it is connected. */
+function aiPage() {
+  const list = app.settings.aiList, p = list.find(x => x.id === app.settings.ai) || list[0];
+  return [h('h3', {}, 'AI for the side panel'), h('div', { class: 'f' }, field('Use', pick(list.map(x => [x.id, x.label]), p.id, async id => { try { await aiSet({ id, use: true }); draw(); } catch (e) { toast(e.message, true); } }), 'Whichever you choose, changes come as a diff to accept, and no query runs without your approval.')),
+    ...(p.id === 'claude' ? claude() : otherAi(p)),
+    h('h3', {}, 'Your SQL style'), h('div', { class: 'f' }, field('Style', h('textarea', { value: app.settings.houseStyle, style: 'min-height:210px', onchange: e => put({ houseStyle: e.target.value }) }), 'The AI follows this when it writes SQL. The Format button has its own fixed version.'))];
+}
+function otherAi(p) {
+  const st = h('p', { role: 'status', class: 'soft' }), say = (t, c = 'soft') => { st.textContent = t; st.className = c; };
+  const ready = p.hasKey || p.key !== 'yes';
+  say(p.key === 'yes' ? p.hasKey ? 'Connected.' : 'Not connected yet.' : '');
+  const key = h('input', { type: 'password', autocomplete: 'new-password', placeholder: p.hasKey ? 'Saved. Paste to replace it.' : p.key === 'maybe' ? 'Leave empty if it needs none' : 'Paste your key' });
+  const url = h('input', { value: p.url, placeholder: 'https://ai.example.com/v1', spellcheck: false });
+  const model = h('input', { value: p.model, list: 'dl-ai', placeholder: 'Choose or type a model', spellcheck: false, onchange: e => aiSet({ id: p.id, model: e.target.value }).catch(x => say(x.message, 'bad')) }), names = h('datalist', { id: 'dl-ai' });
+  const load = async quiet => { try { const { models } = await api('ai/models', { id: p.id }); names.replaceChildren(...models.map(value => h('option', { value }))); if (!quiet) say(`${num(models.length)} models found. Click the Model box to choose one.`, 'ok'); return models; } catch (e) { if (!quiet) say(e.message, 'bad'); return []; } };
+  const save = async () => {
+    const b = { id: p.id }; if (p.id === 'custom' || p.local) b.url = url.value; if (key.value.trim()) b.key = key.value;
+    await aiSet(b); p = app.settings.aiList.find(x => x.id === p.id);
+    const got = await load(false);
+    if (got.length && !p.model && p.local) { model.value = got[0]; await aiSet({ id: p.id, model: got[0] }); }
+    key.value = ''; if (p.hasKey) key.placeholder = 'Saved. Paste to replace it.';
+  };
+  const test = async () => {
+    if (model.value.trim() !== p.model) await aiSet({ id: p.id, model: model.value });
+    const { id } = await api('claude/send', { ai: p.id, prompt: 'Reply with the single word: ready' });
+    let r; do { r = await api('claude/poll', { id, have: 0 }); if (!r.done) await new Promise(x => setTimeout(x, 200)); } while (!r.done);
+    if (r.error) say(r.error, 'bad'); else say(`${p.name} answered. You are ready to use the panel.`, 'ok');
+  };
+  const act = (label, busyText, f, cls = 'plain') => h('button', { class: cls, onclick: e => busy(e.currentTarget, busyText, f).catch(x => say(x.message, 'bad')) }, label);
+  if (ready && p.url) load(true);
+  return [st,
+    p.signin ? h('div', { class: 'card' }, h('p', { style: 'margin-top:0' }, h('b', {}, 'Easiest: sign in. '), `${p.name} opens in your browser, you approve ${APP}, and it is connected. One account covers models from OpenAI, Google, Anthropic and others.`),
+      act(p.hasKey ? 'Sign in again' : `Sign in to ${p.name}`, 'Opening…', async () => { const w = window.open('', '_blank'); try { const { url } = await api('ai/signin', { id: p.id }); if (w) { w.opener = null; w.location = url; } else window.open(url, '_blank', 'noopener'); say('Finish in the browser tab that opened, then come back here.'); } catch (e) { w?.close(); throw e; } }, 'primary')) : null,
+    p.local ? h('p', {}, `${p.name} runs on this computer, so your questions stay here. Install and start it, load a model, then press Connect.`) : null,
+    p.id === 'custom' ? h('p', {}, "For any service that uses OpenAI's chat format, such as a company AI gateway, Azure OpenAI or vLLM. The address usually ends in /v1.") : null,
+    h('div', { class: 'f' }, p.id === 'custom' || p.local ? field('Address', url) : null,
+      p.key === 'no' ? null : field(p.signin ? 'Or an API key' : 'API key', key, h('span', {}, p.keys ? [h('a', { href: p.keys, target: '_blank', rel: 'noreferrer' }, 'Get a key'), '. '] : null, app.os === 'windows' ? 'Encrypted for your Windows user on this computer.' : 'Kept in your home folder, readable only by your user. It is not encrypted.')),
+      h('span'), h('div', { class: 'row' }, act(p.key === 'no' ? 'Connect' : 'Save and connect', 'Connecting…', save, p.signin ? 'plain' : 'primary'), p.hasKey ? act('Forget the key', 'Removing…', async () => { await aiSet({ id: p.id, key: '' }); draw(); }) : null),
+      field('Model', h('div', {}, model, names), p.id === 'openrouter' ? 'For example one whose name starts with openai/, google/ or anthropic/.' : null),
+      h('span'), h('div', {}, act('Test connection', 'Asking…', test)),
+      h('span'), rowsBox(p.id, p.name)),
+    p.local ? null : h('p', { class: 'soft' }, `Your question, the open SQL, table and column names, errors and any past queries it looks up go to ${p.name}. It charges your own account. For work data, check that your company allows it.`)];
 }
 
 // --- Google Sheet archive
@@ -215,7 +260,7 @@ function network() {
       h('h3', {}, 'Access code'), h('div', { class: 'row' }, h('span', { class: 'lancode' }, r.code), h('button', { class: 'plain', onclick: () => copy(r.code) }, 'Copy'), h('button', { class: 'plain', onclick: () => go({ newCode: true }) }, 'New code')),
       h('p', { class: 'soft' }, `${r.devices ? `${r.devices} signed in now. ` : ''}A new code signs every device out. A device stays signed in for up to 7 days, or until ${APP} restarts.`),
       app.os === 'windows' ? h('p', { class: 'soft' }, 'The first time, Windows may ask whether to allow access. Choose Private networks. If a device still cannot connect, a firewall on this computer or your company network is blocking it.') : h('p', { class: 'soft' }, 'If a device cannot connect, a firewall on this computer or your network is blocking it.'),
-      h('p', { class: 'soft' }, 'Other devices have their own tabs. They cannot change connections, passwords or these settings, or use Claude.')] : [])]);
+      h('p', { class: 'soft' }, 'Other devices have their own tabs. They cannot change connections, passwords or these settings, or use the AI panel.')] : [])]);
   const go = async b => { try { show(await api('lan', b)); } catch (e) { toast(e.message, true); } };
   go({});
   return [h('h3', {}, 'Use it from other devices'), box];
@@ -246,5 +291,6 @@ function about() {
       [['Source code', '', app.repo.replace('https://', '')], ['New versions', '/releases', 'Downloads and what changed'], ['Guide', '#readme', 'How to set it up'], ['Report a problem', '/issues', 'Open an issue on GitHub'], ['Licence', '/blob/main/LICENSE', 'MIT']]
         .flatMap(([label, path, text]) => [h('span', {}, label), h('a', { href: app.repo + path, target: '_blank', rel: 'noreferrer' }, text)])),
       h('p', { class: 'soft' }, 'Issues are public, so leave out company names, table names and data.')] : null,
+    app.email ? h('p', {}, 'Contact: ', h('a', { href: `mailto:${app.email}?subject=${encodeURIComponent(`${APP} ${app.version}`)}` }, app.email)) : null,
     h('p', { class: 'soft' }, 'Uses the Monaco editor (MIT) and the Hanken Grotesk and JetBrains Mono fonts (SIL Open Font License). Trino is a trademark of the Trino Software Foundation. This app is independent and not endorsed by it.')].flat();
 }

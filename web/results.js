@@ -96,7 +96,7 @@ function errorBox(r) {
   return h('div', { class: 'pane' }, h('div', { class: 'err', role: 'alert' }, h('pre', {}, e.message),
     e.line ? h('button', { class: 'plain', onclick: () => app.goTo(r) }, 'Go to error') : null,
     e.login ? h('button', { class: 'plain', onclick: () => app.openSettings('connections') }, 'Open connection settings')
-      : h('button', { class: 'plain', onclick: () => app.askClaude('Fix the error from the last run.') }, 'Fix with Claude'),
+      : app.remote ? null : h('button', { class: 'plain', onclick: () => app.askClaude('Fix the error from the last run.') }, 'Fix with AI'),
     h('button', { class: 'plain', onclick: () => copy(e.message) }, 'Copy')));
 }
 

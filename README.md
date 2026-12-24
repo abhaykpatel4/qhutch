@@ -13,7 +13,7 @@ A local SQL workbench for [Trino](https://trino.io). It runs on your own compute
 - **Suggestions** for tables, columns and functions, plus the joins and filters you have used before. They are worked out on your computer, without AI.
 - **Safety checks** before DROP or DELETE, and when a partition filter is missing.
 - **Saved queries by project**, which you can also add to a Google Sheet in the layout it already has.
-- **Claude panel** (optional) that explains, fixes and rewrites the open query. Every change is a diff you accept or reject, and Claude never runs a query without your approval.
+- **AI panel** (optional) that explains, fixes and rewrites the open query, with Claude, GPT, Gemini, a model on your own computer and others. Every change is a diff you accept or reject, and no query runs without your approval.
 
 ## Start
 
@@ -40,9 +40,22 @@ On Windows, the same page adds QHutch to the Start menu or the desktop. While th
 
 Closing the browser tab doesn't stop the app. Use **Stop QHutch** on the same page.
 
-## Connect Claude (optional)
+## Connect an AI (optional)
 
-The panel uses [Claude Code](https://code.claude.com/docs) and your own Claude plan, so it needs no API key. **Settings, Claude** has the steps and a button to test the connection. The first 50 result rows are sent with a question unless you switch that off.
+The side panel can explain, fix and rewrite the open query. Choose the AI under **Settings, AI**, and switch between connected ones at the top of the panel.
+
+| AI | How to connect |
+| --- | --- |
+| Claude, with your Claude plan | Sign in through [Claude Code](https://code.claude.com/docs). No API key. |
+| Claude, with an API key | Paste a key |
+| OpenRouter: models from OpenAI, Google, Anthropic and others | Sign in with your browser, or paste a key |
+| OpenAI, Google Gemini, Groq, Mistral, DeepSeek | Paste a key |
+| Ollama, LM Studio | Nothing to enter. They run on your own computer. |
+| A company AI gateway, Azure OpenAI, vLLM | Enter the address, and a key if it needs one |
+
+- Every change is a diff you accept or reject, and no query runs without your approval, whichever AI you use.
+- Your question, the open SQL, table and column names, errors and past queries it looks up go to the AI you chose. Result rows (the first 50) go to Claude Code unless you switch that off, and to the others only if you switch it on.
+- Claude Desktop and other apps that support MCP can also work with your open tabs. The same page has the configuration.
 
 ## Connect Google Sheets (optional)
 
@@ -71,7 +84,7 @@ Where the row goes depends on the tab's first row, which must have a `Query` or 
 **Settings, Network** lets other devices on the same private network open the app at an address such as `192.168.x.x:8765`. It is off unless you switch it on.
 
 - A device must enter the access code shown on that page. After 8 wrong codes, everyone waits a minute.
-- It can run queries **with your Trino sign-in** and see your history, saved queries and results. It can't see or change connections, passwords, sign-ins or paths, and can't use Claude.
+- It can run queries **with your Trino sign-in** and see your history, saved queries and results. It can't see or change connections, passwords, sign-ins or paths, and can't use the AI panel.
 - The connection is **not encrypted**. Use it only on a network you trust.
 
 ## Your data
@@ -84,6 +97,7 @@ Python standard library and plain JavaScript, with no build step.
 
 ```
 python tests/test_smoke.py     # server, against a stand-in for Trino
+python tests/test_ai.py        # other AIs, against a stand-in
 python tests/test_push.py      # Google Sheets, against a sheet in memory
 python tests/test_tray.py      # Windows: the icon by the clock, Start menu and desktop icons
 python tests/test_lan.py       # access from other devices, and what must stay closed
@@ -104,3 +118,7 @@ To rename the app or point it at your own repository, edit `web/brand.json`, `we
 ## Licence
 
 [MIT](LICENSE). The bundled editor and fonts keep their own licences, listed above.
+
+## Contact
+
+Report problems under [Issues](../../issues), or write to abhaykpatel3@gmail.com. Issues are public, so leave out company names, table names and data.

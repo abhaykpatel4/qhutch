@@ -6,10 +6,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 from datetime import datetime
 
-from . import claude, export, push, sheets, shortcuts, startup
+from . import ai, claude, export, push, sheets, shortcuts, startup
 from .pivot import PivotError, pivot
 from .lan import ALLOWED, SETTINGS, Lan, private
-from .brand import NAME, REPO, ROOT, SLUG, TAGLINE, VERSION
+from .brand import EMAIL, NAME, REPO, ROOT, SLUG, TAGLINE, VERSION
 from .system import FROZEN, OS
 from .formatter import format_sql
 from .store import HOME, Store
@@ -29,6 +29,7 @@ class Studio:
         self.token = self.store.api_token()
         self.engine = Engine()
         self.google = sheets.Google(self.store)
+        self.ai_signin = ai.SignIn(self.store)
         self.clients, self.sessions = {}, {}
         self.runs, self.chats, self.tickets = OrderedDict(), {}, {}
         self.events, self.eseq, self.ecv = deque(maxlen=300), int(time.time() * 1000), threading.Condition()
@@ -259,7 +260,8 @@ class Studio:
         return src
 
     # --- tools for Claude
-    def bridge(self, tool, a):
+    def bridge(self, tool, a, rows=None, who="Claude"):
+        """rows: whether this AI may see result rows; None for Claude Code and Claude Desktop, which follow Claude's setting."""
         st = self.store.get("tabs") or {"tabs": [], "active": None}
         if tool == "list_tabs":
             return {"tabs": [{"id": t["id"], "title": t["title"], "active": t["id"] == st["active"], "sql": t["sql"]} for t in st["tabs"]]}
@@ -270,12 +272,12 @@ class Studio:
             self.emit("propose", {"tab": tab, "sql": a["sql"], "note": a.get("note", "")})
             return {"status": "Shown to the user as a diff. They will accept or reject it in the app."}
         if tool == "open_tab":
-            self.emit("open_tab", {"sql": a["sql"], "title": a.get("title") or "From Claude"})
+            self.emit("open_tab", {"sql": a["sql"], "title": a.get("title") or f"From {who}", "who": who})
             return {"status": "Opened."}
         if tool == "run_query":
             aid = "ask_" + uuid.uuid4().hex[:8]
             self.asks[aid] = {"sql": a["sql"], "state": "waiting", "event": threading.Event()}
-            self.emit("ask_run", {"id": aid, "sql": a["sql"], "title": a.get("title") or "From Claude"})
+            self.emit("ask_run", {"id": aid, "sql": a["sql"], "title": a.get("title") or f"From {who}", "who": who})
             self.asks[aid]["event"].wait(50)
             return self.ask_status(aid)
         if tool == "get_run":
@@ -292,10 +294,10 @@ class Studio:
                 time.sleep(0.5)
             s = r.summary()
             out = {k: s[k] for k in ("id", "state", "error", "columns", "nrows", "capped", "elapsed", "stats")}
-            if self.store.settings()["claudeReadsRows"]:
+            if self.store.settings()["claudeReadsRows"] if rows is None else rows:
                 out["rows"] = r.page(0, 50)["rows"]
             else:
-                out["note"] = "Rows are hidden from Claude. The user can allow them in Settings, Claude."
+                out["note"] = "Rows are hidden. The user can allow them in Settings, AI."
             return out
         if tool == "describe_table":
             name = self.full_name(a["table"])
@@ -335,6 +337,7 @@ def public_settings(st):
     s = st.store.settings()
     s["profiles"] = [{**p, "hasSecret": bool(st.store.secret_get("pw:" + p["id"])),
                       "signedIn": bool(st.store.secret_get("tok:" + p["id"]))} for p in s["profiles"]]
+    s["aiList"] = ai.public(st.store)
     s["googleCanWrite"] = st.google.can_write()
     s["googleSignedIn"], s["hasGoogleSecret"] = st.google.signed_in(), bool(st.store.secret_get("google:secret"))
     return s
@@ -418,6 +421,14 @@ class Handler(BaseHTTPRequestHandler):
                     msg = str(e)
                     self.st.emit("google", {"ok": False, "error": msg})
                 return self.reply(200, f"<!doctype html><meta charset=utf-8><title>{NAME}</title><p style='font:16px system-ui;margin:3em'>{html.escape(msg)}".encode(), "text/html; charset=utf-8")
+            if u.path == "/oauth/openrouter/callback":
+                try:
+                    self.st.ai_signin.finish(q.get("state"), q.get("code"))
+                    msg, ok = "Signed in. You can close this tab and go back to " + NAME + ".", True
+                except ai.AiError as e:
+                    msg, ok = str(e), False
+                self.st.emit("ai", {"ok": ok, "error": msg})
+                return self.reply(200, f"<!doctype html><meta charset=utf-8><title>{NAME}</title><p style='font:16px system-ui;margin:3em'>{html.escape(msg)}".encode(), "text/html; charset=utf-8")
             if u.path == "/download":
                 return self.download(q.get("t"))
             base = (ROOT / "web").resolve()
@@ -461,8 +472,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(404, {"error": "Not found"})
             res = fn(raw) if name == "import" else fn(json.loads(raw or b"{}"))
             self.reply(200, res if res is not None else {})
-        except (UserError, TrinoError, sheets.SourceError) as e:
-            self.reply(400, {"error": str(e), "login": isinstance(e, LoginNeeded), "code": getattr(e, "code", None)})
+        except (UserError, TrinoError, sheets.SourceError, ai.AiError) as e:
+            self.reply(400, {"error": str(e), "login": isinstance(e, LoginNeeded) or bool(getattr(e, "login", False)), "code": getattr(e, "code", None)})
         except (BrokenPipeError, ConnectionError):
             pass
         except Exception as e:
@@ -472,9 +483,9 @@ class Handler(BaseHTTPRequestHandler):
     # --- API
     def api_state(self, b):
         if self.remote:
-            return {"settings": remote_settings(self.st), "tabs": self.st.store.get("tabs:remote"), "version": VERSION, "repo": REPO, "os": OS, "launcher": NAME, "remote": True}
+            return {"settings": remote_settings(self.st), "tabs": self.st.store.get("tabs:remote"), "version": VERSION, "repo": REPO, "email": EMAIL, "os": OS, "launcher": NAME, "remote": True}
         return {"settings": public_settings(self.st), "tabs": self.st.store.get("tabs"),
-                "bridge": claude.bridge_command(), "version": VERSION, "repo": REPO, "startup": startup.status(), "shortcuts": shortcuts.status(),
+                "bridge": claude.bridge_command(), "version": VERSION, "repo": REPO, "email": EMAIL, "startup": startup.status(), "shortcuts": shortcuts.status(),
                 "os": OS,
                 "launcher": NAME if FROZEN else "start.bat" if OS == "windows" else "app.py"}
 
@@ -507,7 +518,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.remote:
             self.st.store.save_settings({k: v for k, v in b.items() if k in SETTINGS})
             return remote_settings(self.st)
-        b.pop("profiles", None)
+        for k in ("profiles", "aiUrls"):  # changed only where the password or key that goes with them is looked after
+            b.pop(k, None)
         self.st.store.save_settings(b)
         if "favouriteSchemas" in b:
             threading.Thread(target=self.st.prefetch, daemon=True).start()
@@ -751,8 +763,24 @@ class Handler(BaseHTTPRequestHandler):
     def api_claude_send(self, b):
         cid = uuid.uuid4().hex[:8]
         self.st.chats = {k: v for k, v in self.st.chats.items() if not v.done}
-        self.st.chats[cid] = claude.Chat(b["prompt"], self.st.store.settings(), b.get("session"))
+        st, s = self.st, self.st.store.settings()
+        pid = b.get("ai") or s["ai"]
+        if pid == "claude":
+            st.chats[cid] = claude.Chat(b["prompt"], s, b.get("session"))
+        else:
+            name, rows = ai.config(st.store, pid)["name"], ai.rows_allowed(s, pid)
+            st.chats[cid] = ai.Chat(b["prompt"], st.store, pid, lambda tool, args: st.bridge(tool, args, rows, name), b.get("session"))
         return {"id": cid}
+
+    def api_ai_setup(self, b):
+        ai.setup(self.st.store, b)
+        return public_settings(self.st)
+
+    def api_ai_models(self, b):
+        return {"models": ai.models(self.st.store, b["id"])}
+
+    def api_ai_signin(self, b):
+        return {"url": self.st.ai_signin.start(self.st.port)}
 
     def api_claude_poll(self, b):
         c = self.st.chats.get(b["id"])

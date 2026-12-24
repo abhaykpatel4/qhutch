@@ -2,5 +2,6 @@
   "name": "QHutch",
   "slug": "qhutch",
   "tagline": "A local SQL workbench for Trino",
-  "repo": "https://github.com/abhaykpatel4/qhutch"
+  "repo": "https://github.com/abhaykpatel4/qhutch",
+  "email": "abhaykpatel3@gmail.com"
 }

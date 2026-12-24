@@ -283,7 +283,7 @@ app.sourcesChanged = () => { meta.loadTables().catch(() => {}); side.refresh('ba
 app.sideRefresh = side.refresh;
 app.reload = async () => { app.settings = (await api('state')).settings; app.applySettings(); };
 app.openSettings = openSettings;
-app.askClaude = claude.send;
+app.askClaude = claude.send; app.aiChanged = claude.draw;
 
 function wire() {
   const on = (id, f) => $(id).addEventListener('click', f);
@@ -347,16 +347,17 @@ const on = {
     if (r && /^\s*use\b/i.test(r.sql) && d.state === 'finished') { t.catalog = d.session.catalog || ''; t.schema = d.session.schema || ''; if (t.id === app.active) syncTop(); saveTabs(); }
   },
   propose(d) { oneAtATime(async () => { const t = app.tabs.find(t => t.id === d.tab); if (t && await claude.review(t, d.sql, d.note)) toast('Change accepted. Ctrl+Z undoes it.'); }); },
-  open_tab(d) { app.openTab({ title: d.title, sql: d.sql }); toast(`Claude opened ${d.title}`); },
+  open_tab(d) { app.openTab({ title: d.title, sql: d.sql }); toast(`${d.who || 'Claude'} opened ${d.title}`); },
   ask_run(d) {
     oneAtATime(async () => {
-      const yes = await ask('Claude wants to run a query', h('div', {}, h('p', {}, `It opens in a new tab and runs on ${profile()?.name || 'Trino'}.`), h('pre', { class: 'snip', style: 'max-height:300px' }, d.sql)), [["Don't run", null, 'plain'], ['Run it', 'yes', 'primary']]);
+      const yes = await ask(`${d.who || 'Claude'} wants to run a query`, h('div', {}, h('p', {}, `It opens in a new tab and runs on ${profile()?.name || 'Trino'}.`), h('pre', { class: 'snip', style: 'max-height:300px' }, d.sql)), [["Don't run", null, 'plain'], ['Run it', 'yes', 'primary']]);
       let id = null;
       if (yes) { const t = app.openTab({ title: d.title, sql: d.sql }); id = (await app.start(t, statements(d.sql).map(s => ({ sql: s.sql, offset: s.start }))))?.pop() || null; }
       await api('ask/answer', { id: d.id, run: id });
     });
   },
   async sources() { await app.reload(); app.sourcesChanged(); redraw('base'); },
+  async ai(d) { await app.reload(); redraw('claude'); claude.draw(); toast(d.ok ? 'Signed in to OpenRouter. Now choose a model.' : d.error, !d.ok); },
   async google(d) { await app.reload(); redraw('base'); toast(d.ok ? 'Signed in with Google' : d.error, !d.ok); },
 };
 async function listen() {
@@ -377,7 +378,7 @@ async function listen() {
 // --- start
 async function boot() {
   const st = await api('state');
-  Object.assign(app, { settings: st.settings, remote: !!st.remote, name: APP, bridge: st.bridge, version: st.version, repo: st.repo, startup: st.startup, shortcuts: st.shortcuts, os: st.os, launcher: st.launcher });
+  Object.assign(app, { settings: st.settings, remote: !!st.remote, name: APP, bridge: st.bridge, version: st.version, repo: st.repo, email: st.email, startup: st.startup, shortcuts: st.shortcuts, os: st.os, launcher: st.launcher });
   document.body.classList.toggle('remote', app.remote);
   setup(monaco, () => app.settings);
   app.editor = monaco.editor.create($('#editor'), { ...app.editorOptions(), model: null, automaticLayout: true, fixedOverflowWidgets: true, quickSuggestions: { other: true, comments: false, strings: false }, suggest: { showWords: false, preview: false, localityBonus: false }, inlineSuggest: { enabled: true }, ariaLabel: 'SQL editor' });

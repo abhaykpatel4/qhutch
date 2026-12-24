@@ -1,10 +1,10 @@
 """Fails if anything personal is about to be published. Run before every push: python tests/test_private.py"""
-import re, subprocess, sys
+import json, re, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SKIP = {"vendor", "__pycache__", ".git", ".claude", "build", "dist"}
-PUBLIC = r"(docs\.google\.com|accounts\.google\.com|oauth2\.googleapis\.com|sheets\.googleapis\.com|www\.googleapis\.com|claude\.ai|([\w-]+\.)?claude\.com|github\.com|trino\.io|python\.org|www\.python\.org|console\.cloud\.google\.com|schemas\.\w+\.org|www\.w3\.org|([\w-]+\.)*example\.com|login\.invalid)"
+PUBLIC = r"(docs\.google\.com|accounts\.google\.com|oauth2\.googleapis\.com|sheets\.googleapis\.com|www\.googleapis\.com|claude\.ai|([\w-]+\.)?claude\.com|github\.com|trino\.io|python\.org|www\.python\.org|console\.cloud\.google\.com|openrouter\.ai|(api|platform)\.openai\.com|generativelanguage\.googleapis\.com|aistudio\.google\.com|(api|console)\.(groq\.com|mistral\.ai)|(api|platform)\.deepseek\.com|api\.anthropic\.com|schemas\.\w+\.org|www\.w3\.org|([\w-]+\.)*example\.com|login\.invalid)"
 RULES = {
     "a Google Sheet ID": r"spreadsheets/d/(?=[\w-]*\d)[\w-]{25,}|\b1[\w-]{43}\b",
     "a Google client ID": r"[\w-]+\.apps\.googleusercontent\.com",
@@ -19,6 +19,7 @@ if (ROOT / ".git").exists():  # then ask git what would really be published
     files = [ROOT / n for n in names]
 else:
     files = [f for f in ROOT.rglob("*") if f.is_file() and not ignored(f)]
+CONTACT = json.loads((ROOT / "web/brand.json").read_text("utf-8")).get("email", "")  # the one address that is meant to be public
 bad = []
 for f in files:
     rel = f.relative_to(ROOT)
@@ -29,6 +30,6 @@ for f in files:
     for n, line in enumerate(text.splitlines(), 1):
         for what, rx in RULES.items():
             m = re.search(rx, line)
-            if m and "127.0.0.1" not in m[0]: bad.append(f"{rel}:{n}: {what}: {m[0][:60]}")
+            if m and "127.0.0.1" not in m[0] and m[0] != CONTACT: bad.append(f"{rel}:{n}: {what}: {m[0][:60]}")
 print("\n".join(bad) or f"Nothing personal found in {len(files)} files")
 sys.exit(bool(bad))

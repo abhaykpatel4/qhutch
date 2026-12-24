@@ -17,7 +17,7 @@ export const ACTIONS = [
   ['closeTab', 'Close tab', 'Alt+W'],
   ['nextTab', 'Next tab', 'Alt+]'],
   ['prevTab', 'Previous tab', 'Alt+['],
-  ['claude', 'Show or hide Claude', 'Alt+A'],
+  ['claude', 'Show or hide the AI panel', 'Alt+A'],
   ['settings', 'Settings', 'Ctrl+,'],
 ];
 export const keyFor = a => app.settings.keys?.[a] ?? ACTIONS.find(x => x[0] === a)[2];

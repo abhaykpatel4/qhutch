@@ -24,6 +24,7 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 | Packaged apps and release | `packaging/`, `.github/workflows/` | Every push builds and tests Windows, Mac (both chips) and Linux. A `v*` tag publishes them; the M-series file joins later when GitHub has a machine. Without a console, output goes to `app.log` in the data folder. |
 | Name, tagline, version | `web/brand.json`, `studio/brand.py` | One place to rename the app. |
 | Claude panel backend | `studio/claude.py` | Starts Claude Code; no answer seen yet because its sign-in had expired. |
+| Other AIs in the panel | `studio/ai.py` | Claude API and OpenAI's chat format, with keys, or OpenRouter sign-in. Tested against a stand-in; no real account tried yet. |
 | Tools for Claude Desktop (MCP) | `studio/bridge.py` | Propose, approve and reject tried in the page. |
 | Start-up, tabs, editor, running, events | `web/app.js` | Works in the browser. |
 | Shared state and shortcut list | `web/state.js` | |
@@ -55,8 +56,10 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 - The main server listens on 127.0.0.1 only. Keep the host check and the `X-Studio-Token` check.
 - Access from other devices (`studio/lan.py`) is off by default, private addresses only, behind the access code. Other devices may use only the calls in `ALLOWED`; a new API call is closed to them unless added there. Never give them connections, secrets, paths, Claude, network or start-up settings. Run `python tests/test_lan.py` after any change to the server.
 - The Google Sheet is an archive: add rows only, on the user's click, never update or delete.
+- No AI ever runs a query without approval in the app, and every edit is a diff.
+- Keys for other AIs go through `Store.secret_set` and only to the address they were saved for. Result rows are off for each of them until the user switches them on. Don't use the sign-in of another vendor's program (Google forbids it for Gemini CLI).
 - Claude never runs a query without approval in the app. `claudeReadsRows` is on by default (first 50 rows) and must have a visible switch.
-- Claude integration uses the installed Claude Code login, not an API key.
+- Claude uses the installed Claude Code login by default; an API key is a separate choice.
 - Python standard library only. Parquet is written by `studio/parquet.py`.
 - Send integers above 2^53 to the page as text (`js_safe`), or transaction IDs lose digits.
 - House SQL style is `HOUSE_STYLE` in `studio/store.py`.
@@ -64,6 +67,6 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 ## Commands
 
 - Start: `start.bat` or `python app.py`
-- Test: `python tests/test_smoke.py`, `python tests/test_push.py`, `python tests/test_startup.py`, `python tests/test_tray.py`, `python tests/test_lan.py`, `python tests/test_parquet.py`, `python tests/test_pivot.py`, `python tests/test_private.py`
+- Test: `python tests/test_smoke.py`, `python tests/test_push.py`, `python tests/test_ai.py`, `python tests/test_startup.py`, `python tests/test_tray.py`, `python tests/test_lan.py`, `python tests/test_parquet.py`, `python tests/test_pivot.py`, `python tests/test_private.py`
 - Build the app: `packaging\build.bat`, or `packaging/build.sh` on Mac and Linux
 - User data: `~/.qhutch`, or `~/.trino-studio` for anyone who used the app under its first name
