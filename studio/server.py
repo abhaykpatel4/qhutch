@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from datetime import datetime
 
 from . import claude, export, push, sheets, shortcuts, startup
+from .pivot import PivotError, pivot
 from .lan import ALLOWED, SETTINGS, Lan, private
 from .brand import NAME, REPO, ROOT, SLUG, TAGLINE, VERSION
 from .system import FROZEN, OS
@@ -575,6 +576,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def api_run_profile(self, b):
         return self.st.run(b["id"]).profile_columns()
+
+    def api_run_pivot(self, b):
+        try:
+            return pivot(self.st.run(b["id"]), b)
+        except PivotError as e:
+            raise UserError(str(e))
 
     def api_run_cancel(self, b):
         for i in b["ids"]:

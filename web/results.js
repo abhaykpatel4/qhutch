@@ -2,6 +2,7 @@
 import { $, h, api, toast, ask, menu, num, short, bytes, dur, copy, debounce } from './lib.js';
 import { app, tab, live, curRun, keyFor } from './state.js';
 import { makeGrid } from './grid.js';
+import { openPivot } from './pivot.js';
 
 let sig = null, grid = null;
 const LABEL = { waiting: 'Waiting', running: 'Running', finished: 'Finished', failed: 'Failed', cancelled: 'Killed', skipped: 'Skipped', lost: 'No longer kept' };
@@ -44,6 +45,7 @@ function bar(t, r, view) {
       const f = debounce(q => grid?.find(q), 250);
       out.append(h('input', { type: 'search', placeholder: 'Find in rows', 'aria-label': 'Find in rows', value: r.ui?.find || '', disabled: !ended, oninput: e => f(e.target.value.trim()) }));
     }
+    out.append(h('button', { class: 'plain', disabled: !ended || !r.nrows, title: 'Summarise these rows as a pivot table or a chart', onclick: () => openPivot(r, t.title) }, 'Pivot and chart'));
     out.append(h('button', { class: 'plain', disabled: !ended, onclick: e => menu(e.currentTarget, [['CSV', 'csv'], ['Excel (.xlsx)', 'xlsx'], ['Tab-separated', 'tsv'], ['JSON lines', 'jsonl'], ['Parquet', 'parquet']]
       .map(([l, f]) => [l, () => download(r, f, t.title)])) }, 'Download'));
   }

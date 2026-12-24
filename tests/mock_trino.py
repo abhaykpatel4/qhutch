@@ -13,6 +13,7 @@ LISTS = {
     "show tables": ["orders", "users", "x"],
 }
 DESCRIBE = [["id", "bigint", "", "Transaction id"], ["email", "varchar", "", ""], ["amt", "decimal(10,2)", "", ""], ["status", "varchar", "", ""], ["dt", "date", "", ""]]
+CITIES = ["Pune", "Delhi", "Agra", "Mumbai", "Chennai", "Kolkata", "Jaipur", "Surat", "Indore", None, "Bhopal", "Thiruvananthapuram East"]
 FUNCTIONS = [["count", "bigint", "T", "aggregate", True, "Counts the non-null values"], ["date_diff", "bigint", "varchar, date, date", "scalar", True, "Difference of the given dates in the given unit"]]
 
 
@@ -56,6 +57,10 @@ class H(BaseHTTPRequestHandler):
             size = 5000 if "big" in low else 10
             d["columns"] = COLS
             d["data"] = [[9007199254740993 + n * size + i, None if i == 3 else f"u{i}@shop", f"{n * size + i}.50"] for i in range(size)]
+            if "shop" in low:  # something worth a pivot: 5,000 orders in 2026
+                d["columns"] = [{"name": n, "type": t} for n, t in (("dt", "date"), ("city", "varchar"), ("status", "varchar"), ("order_id", "bigint"), ("amount", "decimal(12,2)"), ("score", "double"))]
+                d["data"] = [[f"2026-{k % 12 + 1:02d}-{k % 27 + 1:02d}", CITIES[k * k % 23 % len(CITIES)], ("paid", "failed", "refunded")[(k % 10 > 6) + (k % 10 > 8)], 9007199254740993 + k,
+                              f"{(k * 37 % 900 + 100) * (-1 if k % 10 > 8 else 1)}.{k % 100:02d}", k % 7 / 2] for k in range(n * 1000, n * 1000 + 1000)]
             if "wide" in low:
                 d["columns"] = [{"name": f"col_{i}", "type": "integer"} for i in range(120)]
                 d["data"] = [[r * i for i in range(120)] for r in range(size)]

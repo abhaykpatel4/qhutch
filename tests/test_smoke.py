@@ -72,6 +72,12 @@ try:
     a, b = look()
     assert (a["state"], a["killed"], b["state"]) == ("cancelled", True, "skipped") and time.time() - t0 < 2, (a, b)
     assert a["qid"] in json.loads(op.open(f"http://127.0.0.1:{MOCK}/seen").read())["killed"]
+    # pivot of a finished result
+    rid = api("run", {"tab": "t4", "cap": 0, "statements": [{"sql": "SELECT shop"}]})["runs"]
+    while api("run/status", {"ids": rid})["runs"][0]["state"] in ("waiting", "running"):
+        time.sleep(0.05)
+    p = api("run/pivot", {"id": rid[0], "rows": [{"col": 0, "by": "quarter"}], "cols": [{"col": 2}], "values": [{"agg": "count"}, {"agg": "sum", "col": 4}]})
+    assert len(p["rows"]) == 4 and p["cols"] == [["failed"], ["paid"], ["refunded"]] and p["grand"][0] == str(p["n"]) and not p["capped"], p
     # saved queries keep a project and notes; saving the SQL again leaves them alone
     i = api("saved/put", {"title": "T", "sql": "SELECT 1", "project": " Loans ", "notes": "n"})["id"]
     api("saved/put", {"id": i, "title": "T", "sql": "SELECT 2"})

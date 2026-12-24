@@ -9,6 +9,7 @@ A local SQL workbench for [Trino](https://trino.io). It runs on your own compute
 - **Tabs that run side by side**, and reopen after a restart.
 - **Live progress**: percentage, splits, rows and data read, CPU and memory. **Kill query** ends the query on the cluster, not only in the app.
 - **Results** you can sort, search, summarise and download as CSV, Excel, JSON lines or Parquet. Long IDs keep every digit.
+- **Pivot tables and charts** of the rows you fetched, in a window of their own. Save them as CSV or PNG.
 - **Suggestions** for tables, columns and functions, plus the joins and filters you have used before. They are worked out on your computer, without AI.
 - **Safety checks** before DROP or DELETE, and when a partition filter is missing.
 - **Saved queries by project**, which you can also add to a Google Sheet in the layout it already has.
@@ -87,6 +88,7 @@ python tests/test_push.py      # Google Sheets, against a sheet in memory
 python tests/test_tray.py      # Windows: the icon by the clock, Start menu and desktop icons
 python tests/test_lan.py       # access from other devices, and what must stay closed
 python tests/test_parquet.py   # Parquet files, read back with other tools if installed
+python tests/test_pivot.py     # pivot sums, checked against a plain calculation
 python tests/test_startup.py   # start at sign-in, and stop
 python tests/test_private.py   # fails if anything personal would be published
 ```

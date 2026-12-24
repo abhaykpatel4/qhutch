@@ -11,7 +11,7 @@ from .system import OS
 
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no look-alikes
 PRIVATE = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
-ALLOWED = {"state", "tabs", "settings", "run", "run_status", "run_rows", "run_profile", "run_cancel", "run_export", "meta", "suggest_tables",
+ALLOWED = {"state", "tabs", "settings", "run", "run_status", "run_rows", "run_profile", "run_pivot", "run_cancel", "run_export", "meta", "suggest_tables",
            "suggest_context", "suggest_inline", "format", "base_search", "history", "saved", "saved_put", "saved_delete", "sheet_push", "events"}
 SETTINGS = {"theme", "fontSize", "ghostText", "notify"}  # what another device may change
 DAYS, TRIES, PAUSE = 7, 8, 60
