@@ -20,7 +20,7 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 | Access from other devices | `studio/lan.py`, `Remote` in `studio/server.py` | Tested, including on real network addresses at GitHub. |
 | Start at sign-in, stop | `studio/startup.py` | Run key, LaunchAgent or autostart file; off by default. Tested from source and packaged. |
 | System differences | `studio/system.py` | Certificates, library paths, and the Mac app's hand-over to a second process. |
-| Packaged apps and release | `packaging/`, `.github/workflows/release.yml` | Every push builds and tests Windows, Mac (both chips) and Linux. A `v*` tag publishes them. Without a console, output goes to `app.log` in the data folder. |
+| Packaged apps and release | `packaging/`, `.github/workflows/` | Every push builds and tests Windows, Mac (both chips) and Linux. A `v*` tag publishes them; the M-series file joins later when GitHub has a machine. Without a console, output goes to `app.log` in the data folder. |
 | Name, tagline, version | `web/brand.json`, `studio/brand.py` | One place to rename the app. |
 | Claude panel backend | `studio/claude.py` | Starts Claude Code; no answer seen yet because its sign-in had expired. |
 | Tools for Claude Desktop (MCP) | `studio/bridge.py` | Propose, approve and reject tried in the page. |

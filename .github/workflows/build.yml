@@ -1,0 +1,48 @@
+# Tests, builds and tests the packaged app on each system it is given. Called by release.yml.
+name: Build
+on:
+  workflow_call:
+    inputs:
+      systems: { type: string, required: true }
+permissions:
+  contents: read
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.systems) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: python tests/test_private.py
+      - run: python -m pip install pyarrow duckdb polars
+      - run: python tests/test_parquet.py
+      - run: python tests/test_lan.py --real
+      - run: python tests/test_push.py
+      - run: python tests/test_smoke.py
+      - run: python tests/test_startup.py
+      - run: python -m pip install pyinstaller==6.20.0
+      - if: runner.os == 'Windows'
+        run: packaging\build.bat
+        shell: cmd
+      - if: runner.os != 'Windows'
+        run: sh packaging/build.sh
+      - name: Test the packaged app
+        run: python tests/test_startup.py ${{ matrix.app }} --net
+      - if: runner.os == 'macOS'
+        name: Open the Mac app as Finder does
+        run: |
+          python tests/check_mac_app.py dist/QHutch.app
+          echo "Oldest macOS each part supports:"
+          find dist/QHutch.app -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \) -exec sh -c 'otool -l "$1" 2>/dev/null | awk "/minos|LC_VERSION_MIN_MACOSX/{f=1} f&&/minos|version/{print \$2; exit}"' _ {} \; | sort -V | uniq -c
+      - if: runner.os == 'Linux'
+        name: Test on another Linux family, without Python
+        run: |
+          docker run --rm -v "$PWD/dist:/d" fedora:latest sh -c 'QHUTCH_HOME=/tmp/h /d/qhutch --background & for i in $(seq 60); do test -f /tmp/h/server.json && break; sleep 0.5; done; curl -sf http://127.0.0.1:8765/ping'
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.artifact }}", path: "${{ matrix.file }}", if-no-files-found: error }

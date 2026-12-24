@@ -7,6 +7,8 @@ A local SQL workbench for Trino. It runs on your own computer and opens in your 
 | Mac with an Intel chip | `QHutch-mac-intel.zip` |
 | Linux, 64-bit Intel or AMD | `qhutch-linux-x86_64.tar.gz` |
 
+If the M-series file isn't in the list yet, it is waiting for GitHub to test it and will be added here. Until then the Intel version should also run on an M-series Mac, through Apple's Rosetta.
+
 There is nothing else to install. The apps aren't signed, so Windows and Mac ask you to confirm the first time:
 
 - **Windows:** double-click it. If "Windows protected your PC" appears, choose **More info**, then **Run anyway**.

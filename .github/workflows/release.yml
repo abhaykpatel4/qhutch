@@ -1,4 +1,6 @@
 # Every push: tests and builds on Windows, Mac and Linux. A tag such as v0.3.0 also publishes the release.
+# GitHub often has no M-series Mac free, so that build doesn't hold up the others: its file joins the release when it has passed.
+# If it never got a machine, open the run and choose "Re-run failed jobs".
 name: Test and release
 on:
   push:
@@ -10,48 +12,17 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 jobs:
   build:
-    name: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: windows-latest, app: dist/QHutch.exe, file: dist/QHutch.exe }
-          - { os: macos-15, app: dist/QHutch.app/Contents/MacOS/QHutch, file: dist/QHutch-mac-apple-silicon.zip }
-          - { os: macos-15-intel, app: dist/QHutch.app/Contents/MacOS/QHutch, file: dist/QHutch-mac-intel.zip }
-          - { os: ubuntu-22.04, app: dist/qhutch, file: dist/qhutch-linux-x86_64.tar.gz }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
-      - run: python tests/test_private.py
-      - run: python -m pip install pyarrow duckdb polars
-      - run: python tests/test_parquet.py
-      - run: python tests/test_lan.py --real
-      - run: python tests/test_push.py
-      - run: python tests/test_smoke.py
-      - run: python tests/test_startup.py
-      - run: python -m pip install pyinstaller==6.20.0
-      - if: runner.os == 'Windows'
-        run: packaging\build.bat
-        shell: cmd
-      - if: runner.os != 'Windows'
-        run: sh packaging/build.sh
-      - name: Test the packaged app
-        run: python tests/test_startup.py ${{ matrix.app }} --net
-      - if: runner.os == 'macOS'
-        name: Open the Mac app as Finder does
-        run: |
-          python tests/check_mac_app.py dist/QHutch.app
-          echo "Oldest macOS each part supports:"
-          find dist/QHutch.app -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \) -exec sh -c 'otool -l "$1" 2>/dev/null | awk "/minos|LC_VERSION_MIN_MACOSX/{f=1} f&&/minos|version/{print \$2; exit}"' _ {} \; | sort -V | uniq -c
-      - if: runner.os == 'Linux'
-        name: Test on another Linux family, without Python
-        run: |
-          docker run --rm -v "$PWD/dist:/d" fedora:latest sh -c 'QHUTCH_HOME=/tmp/h /d/qhutch --background & for i in $(seq 60); do test -f /tmp/h/server.json && break; sleep 0.5; done; curl -sf http://127.0.0.1:8765/ping'
-      - uses: actions/upload-artifact@v4
-        with: { name: "${{ matrix.os }}", path: "${{ matrix.file }}", if-no-files-found: error }
+    uses: ./.github/workflows/build.yml
+    with:
+      systems: >-
+        [{"os": "windows-latest", "artifact": "app-windows", "app": "dist/QHutch.exe", "file": "dist/QHutch.exe"},
+         {"os": "macos-15-intel", "artifact": "app-mac-intel", "app": "dist/QHutch.app/Contents/MacOS/QHutch", "file": "dist/QHutch-mac-intel.zip"},
+         {"os": "ubuntu-22.04", "artifact": "app-linux", "app": "dist/qhutch", "file": "dist/qhutch-linux-x86_64.tar.gz"}]
+  m-series:
+    uses: ./.github/workflows/build.yml
+    with:
+      systems: >-
+        [{"os": "macos-latest", "artifact": "late-mac-apple-silicon", "app": "dist/QHutch.app/Contents/MacOS/QHutch", "file": "dist/QHutch-mac-apple-silicon.zip"}]
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
@@ -63,9 +34,25 @@ jobs:
       - name: Check that the tag matches the version
         run: python3 -c "import os; from studio.brand import VERSION; assert os.environ['GITHUB_REF_NAME'] == 'v' + VERSION, VERSION"
       - uses: actions/download-artifact@v4
-        with: { path: files, merge-multiple: true }
+        with: { path: files, pattern: app-*, merge-multiple: true }
       - name: Publish
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          cd files && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt && test "$(ls | wc -l)" = 5
+          cd files && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt && test "$(ls | wc -l)" = 4
           gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --verify-tag --title "QHutch ${GITHUB_REF_NAME#v}" --notes-file ../packaging/release-notes.md
+  add-m-series:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release, m-series]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files, pattern: late-*, merge-multiple: true }
+      - name: Add to the release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd files && sha256sum *.zip > new.txt
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt
+          cat SHA256SUMS.txt new.txt | sort -u -k2 > all.txt && mv all.txt SHA256SUMS.txt && cat SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" *.zip SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
