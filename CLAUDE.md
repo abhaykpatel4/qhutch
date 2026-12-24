@@ -11,12 +11,13 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 | --- | --- | --- |
 | Trino client, runs, column summary | `studio/trino.py` | Passes tests against the mock, including the browser sign-in exchange. A rejected login is not retried until Save and connect, so lookups can't lock the account. |
 | Settings, history, saved queries, encrypted secrets | `studio/store.py` | Passes tests. Windows password encryption (DPAPI) works. |
-| Download: CSV, TSV, Excel, JSON lines, Parquet | `studio/export.py` | CSV and Excel tested through the API. Parquet untested. |
+| Download: CSV, TSV, Excel, JSON lines, Parquet | `studio/export.py` | CSV and Excel tested through the API. Parquet read back with Arrow, DuckDB and Polars. |
 | HTTP server and API | `studio/server.py` | Main routes tested. |
 | SQL formatter in house style | `studio/formatter.py` | Works from the Format button. Returns the original if anything but spacing or case would change. |
 | Suggestions from past SQL | `studio/suggest.py` | Joins and next lines work in the editor. Tried on the real query sheet: about 2,600 statements indexed in 2 s. |
 | Google Sheets and file import | `studio/sheets.py` | Google sign-in and live sync work on a real sheet. |
-| Adding queries to a sheet | `studio/push.py`, `web/push.js` | Tested against a sheet in memory. Not yet run on a real sheet. |
+| Adding queries to a sheet | `studio/push.py`, `web/push.js` | Set up once, then one click. Columns are matched by name. Tested against a sheet in memory. |
+| Access from other devices | `studio/lan.py`, `Remote` in `studio/server.py` | Tested, including on real network addresses at GitHub. |
 | Start at sign-in, stop | `studio/startup.py` | Run key, LaunchAgent or autostart file; off by default. Tested from source and packaged. |
 | System differences | `studio/system.py` | Certificates, library paths, and the Mac app's hand-over to a second process. |
 | Packaged apps and release | `packaging/`, `.github/workflows/release.yml` | Every push builds and tests Windows, Mac (both chips) and Linux. A `v*` tag publishes them. Without a console, output goes to `app.log` in the data folder. |
@@ -49,16 +50,18 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 - Nothing personal in the project: no company addresses, sheet links, client IDs, emails or real table names, also not as defaults, placeholders or test data. Run `python tests/test_private.py` before every push.
 - Sheets: ask Google for read access only, and for edit access when the user first adds a query. Insert rows, never overwrite. Writes use a fresh connection, so a retry can't add a row twice.
 - Never write a password, token or user ID into code, logs, tests or this file. Secrets go through `Store.secret_set`.
-- The server listens on 127.0.0.1 only. Keep the host check and the `X-Studio-Token` check.
+- The main server listens on 127.0.0.1 only. Keep the host check and the `X-Studio-Token` check.
+- Access from other devices (`studio/lan.py`) is off by default, private addresses only, behind the access code. Other devices may use only the calls in `ALLOWED`; a new API call is closed to them unless added there. Never give them connections, secrets, paths, Claude, network or start-up settings. Run `python tests/test_lan.py` after any change to the server.
+- The Google Sheet is an archive: add rows only, on the user's click, never update or delete.
 - Claude never runs a query without approval in the app. `claudeReadsRows` is on by default (first 50 rows) and must have a visible switch.
 - Claude integration uses the installed Claude Code login, not an API key.
-- Python standard library only; `polars` stays optional.
+- Python standard library only. Parquet is written by `studio/parquet.py`.
 - Send integers above 2^53 to the page as text (`js_safe`), or transaction IDs lose digits.
 - House SQL style is `HOUSE_STYLE` in `studio/store.py`.
 
 ## Commands
 
 - Start: `start.bat` or `python app.py`
-- Test: `python tests/test_smoke.py`, `python tests/test_push.py`, `python tests/test_startup.py`, `python tests/test_private.py`
+- Test: `python tests/test_smoke.py`, `python tests/test_push.py`, `python tests/test_startup.py`, `python tests/test_lan.py`, `python tests/test_parquet.py`, `python tests/test_private.py`
 - Build the app: `packaging\build.bat`, or `packaging/build.sh` on Mac and Linux
 - User data: `~/.qhutch`, or `~/.trino-studio` for anyone who used the app under its first name

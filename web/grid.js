@@ -1,5 +1,5 @@
 // Result grid. Only the rows and columns on screen exist in the page; the rest is fetched as you scroll.
-import { h, api, toast, menu, num, ask } from './lib.js';
+import { h, api, toast, menu, num, ask, clip } from './lib.js';
 import { live } from './state.js';
 
 const RH = 25, CHUNK = 200, GUTTER = 58, KEEP = 60;
@@ -189,7 +189,7 @@ export function makeGrid(run, ui, onSort) {
     }
     return { s, rows: out.map(r => r.slice(s.c0, s.c1 + 1)), cut: end < s.r1 };
   }
-  const put = async (t, n, cut) => { await navigator.clipboard.writeText(t); toast(cut ? `Copied the first ${num(n)} rows. Use Download for the rest.` : `Copied ${num(n)} ${n === 1 ? 'row' : 'rows'}`); };
+  const put = async (t, n, cut) => { await clip(t); toast(cut ? `Copied the first ${num(n)} rows. Use Download for the rest.` : `Copied ${num(n)} ${n === 1 ? 'row' : 'rows'}`); };
   const guard = f => async (...a) => { try { await f(...a); } catch (e) { toast(e.message || "Couldn't copy.", true); } };
   const copySel = guard(async headers => {
     if (!ui.sel || !total) return;
@@ -211,7 +211,7 @@ export function makeGrid(run, ui, onSort) {
     if (/^\s*[[{]/.test(t)) try { // only re-indent when no long number would lose digits
       if (!/\d{16,}/.test(t)) t = JSON.stringify(JSON.parse(t), null, 2);
     } catch { /* not JSON */ }
-    if (await ask(cols[c].name, h('pre', { class: 'cellview' }, t), [['Copy', 'copy'], ['Close', null, 'primary']])) { await navigator.clipboard.writeText(t); toast('Copied'); }
+    if (await ask(cols[c].name, h('pre', { class: 'cellview' }, t), [['Copy', 'copy'], ['Close', null, 'primary']])) { await clip(t); toast('Copied'); }
   });
 
   el.addEventListener('keydown', e => {

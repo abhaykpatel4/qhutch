@@ -104,27 +104,28 @@ async function history(find, me) {
 async function saved(find, me) {
   const { items } = await api('saved');
   if (me !== turn) return;
-  const w = find.toLowerCase(), hit = items.filter(s => [s.title, s.project, s.notes, s.sql].join(' ').toLowerCase().includes(w));
+  const w = find.toLowerCase(), hit = items.filter(s => [s.title, s.project, s.requester, s.notes, s.sql].join(' ').toLowerCase().includes(w));
   if (!hit.length) return empty(items.length ? 'No saved query matches.' : 'Save a query to keep it here. Saved queries also feed your suggestions.');
   const grouped = items.some(s => s.project);
   let last = null;
   fill(hit.flatMap(s => {
     const p = s.project || 'No project', top = grouped && p !== last ? [head(p)] : [], sent = s.pushed ? JSON.parse(s.pushed) : null;
     last = p;
-    return [...top, h('div', { class: 'item', title: s.notes || 'Open in a tab', ...press(() => app.openTab({ title: s.title, sql: s.sql, savedId: s.id })) },
+    return [...top, h('div', { class: 'item', title: [s.requester && `Requested by ${s.requester}`, s.notes].filter(Boolean).join('\n') || 'Open in a tab', ...press(() => app.openTab({ title: s.title, sql: s.sql, savedId: s.id })) },
       h('b', {}, s.title), h('pre', {}, peek(s.sql)),
       h('div', { class: 'meta' }, h('span', {}, when(s.ts)), sent ? h('a', { href: sent.link, target: '_blank', rel: 'noreferrer', style: 'color:var(--ok)', title: `Added on ${when(sent.ts)}`, onclick: e => e.stopPropagation() }, `In ${sent.tab}`) : null, h('span', { class: 'grow' }),
-        h('button', { class: 'link', 'aria-label': `More for ${s.title}`, onclick: e => { e.stopPropagation(); menu(e.currentTarget, [['Add to Google Sheet…', () => app.pushSaved(s)], ['Edit details…', () => details(s)], ['Delete', () => remove(s)]]); } }, 'More')))];
+        h('button', { class: 'link', title: 'Add as a new row in your Google Sheet', onclick: e => { e.stopPropagation(); app.pushSaved(s.id); } }, 'Add to sheet'),
+        h('button', { class: 'link', 'aria-label': `More for ${s.title}`, onclick: e => { e.stopPropagation(); menu(e.currentTarget, [['Edit details…', () => details(s)], ['Delete', () => remove(s)]]); } }, 'More')))];
   }));
 }
 async function details(s) {
-  const i = Object.fromEntries(['title', 'project', 'notes'].map(k => [k, h('input', { value: s[k] || '', 'aria-label': k })]));
-  const v = await ask('Edit details', h('div', { class: 'f', style: 'grid-template-columns:90px minmax(0,1fr)' }, h('label', {}, 'Name'), i.title, h('label', {}, 'Project'), i.project, h('label', {}, 'Notes'), i.notes), [['Cancel', null], ['Save', () => Object.fromEntries(Object.entries(i).map(([k, x]) => [k, x.value.trim()])), 'primary']]);
+  const i = Object.fromEntries(['title', 'project', 'requester', 'notes'].map(k => [k, h('input', { value: s[k] || '', 'aria-label': k })]));
+  const v = await ask('Edit details', h('div', {}, h('div', { class: 'f', style: 'grid-template-columns:110px minmax(0,1fr)' }, h('label', {}, 'Name'), i.title, h('label', {}, 'Project'), i.project, h('label', {}, 'Requested by'), i.requester, h('label', {}, 'Notes'), i.notes), h('p', { class: 'soft' }, 'Rows already in your Google Sheet stay as they are.')), [['Cancel', null], ['Save', () => Object.fromEntries(Object.entries(i).map(([k, x]) => [k, x.value.trim()])), 'primary']]);
   if (!v) return;
   try { await api('saved/put', { id: s.id, sql: s.sql, ...v, title: v.title || s.title }); show(); } catch (e) { toast(e.message, true); }
 }
 async function remove(s) {
-  if (!await ask('Delete this saved query?', h('p', {}, `"${s.title}" will be removed from the app. Open tabs and Google Sheets keep their copy.`), [['Cancel', null], ['Delete', 'yes', 'primary']])) return;
+  if (!await ask('Delete this saved query?', h('p', {}, `"${s.title}" will be removed from the app. Open tabs keep their copy, and rows in your Google Sheet stay.`), [['Cancel', null], ['Delete', 'yes', 'primary']])) return;
   try { await api('saved/delete', { id: s.id }); } catch (e) { return toast(e.message, true); }
   app.tabs.forEach(t => { if (t.savedId === s.id) t.savedId = null; });
   show();

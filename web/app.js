@@ -1,12 +1,12 @@
 // Start-up, tabs, the editor and running queries.
 import { $, h, api, toast, ask, menu, debounce, APP } from './lib.js';
-import { app, tab, profile, live, busy, curRun, ACTIONS, keyFor, combo } from './state.js';
+import { app, tab, profile, live, busy, curRun, ACTIONS, keyFor, combo, CAPS } from './state.js';
 import { setup, meta, statements, statementAt, destructive, unfiltered, warm } from './sql.js';
 import * as results from './results.js';
 import * as side from './side.js';
 import * as claude from './claude.js';
 import { openSettings, redraw } from './settings.js';
-import { pushQuery } from './push.js';
+import { pushSaved, ready as sheetReady } from './push.js';
 
 const { monaco } = window;
 const uid = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -76,7 +76,7 @@ function drawTabs() {
     return h('div', { class: 'tab' + (t.id === app.active ? ' on' : ''), role: 'tab', tabIndex: t.id === app.active ? 0 : -1, 'aria-selected': String(t.id === app.active), title: t.title + '\nDouble-click to rename', 'data-id': t.id,
       onmousedown: e => { if (e.button === 1) e.preventDefault(); }, onauxclick: e => { if (e.button === 1) closeTab(t); },
       onclick: e => { t.unseen = false; if (e.detail < 2 && t.id !== app.active) app.activate(t.id); },
-      ondblclick: () => rename(t), oncontextmenu: e => { e.preventDefault(); menu(e.currentTarget, [['Rename', () => rename(t)], ['Duplicate', () => { app.activate(t.id); app.openTab({ title: t.title + ' copy', sql: t.model.getValue() || ' ' }); }], ['Add to Google Sheet…', () => app.pushTab(t)], ...(busy(t) ? [['Kill query', () => cancel(t)]] : []), ['Close', () => closeTab(t)], ['Close other tabs', () => app.tabs.filter(x => x !== t).forEach(closeTab)]]); } },
+      ondblclick: () => rename(t), oncontextmenu: e => { e.preventDefault(); menu(e.currentTarget, [['Rename', () => rename(t)], ['Duplicate', () => { app.activate(t.id); app.openTab({ title: t.title + ' copy', sql: t.model.getValue() || ' ' }); }], ['Add to Google Sheet', () => { app.activate(t.id); save(true); }], ...(busy(t) ? [['Kill query', () => cancel(t)]] : []), ['Close', () => closeTab(t)], ['Close other tabs', () => app.tabs.filter(x => x !== t).forEach(closeTab)]]); } },
     h('span', { class: 'name' }, t.title), live(r) && results.percent(r) != null ? h('span', { class: 'tp' }, results.percent(r) + '%') : null, h('button', { class: 'x', tabIndex: -1, 'aria-label': `Close ${t.title}`, onclick: e => { e.stopPropagation(); closeTab(t); } }, '×'), bar);
   }), h('button', { class: 'add', title: `New tab (${keyFor('newTab')})`, 'aria-label': 'New tab', onclick: () => app.openTab() }, '+'));
 }
@@ -100,7 +100,7 @@ app.applySettings = () => {
   document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
   monaco.editor.setTheme(isDark() ? 'studio-dark' : 'studio-light');
   app.editor?.updateOptions(app.editorOptions());
-  $('#cap').value = String(app.settings.rowCap);
+  fillCaps();
   for (const [id, k, t] of [['run', 'run', 'Run the current statement, or the selected text'], ['stop', 'stop', 'Kill the query on the cluster'], ['format', 'format', 'Format'], ['save', 'save', 'Save'], ['claude', 'claude', 'Claude'], ['settings', 'settings', 'Settings']]) $('#btn-' + id).title = `${t} (${keyFor(k)})`;
   drawConn();
 };
@@ -140,30 +140,43 @@ async function format() {
     app.editor.pushUndoStop(); app.editor.executeEdits('format', [{ range, text: r.sql }]); app.editor.pushUndoStop();
   } catch (e) { toast(e.message, true); }
 }
-app.pushTab = t => pushQuery({ sql: t.model.getValue(), title: /^Query \d+$/.test(t.title) ? '' : t.title, project: localStorage.project || '', savedId: t.savedId });
-async function save() {
+/** Save dialog for a new query. toSheet also adds it to the Google Sheet. */
+async function save(toSheet) {
   const t = tab(), sql = t.model.getValue();
   if (!sql.trim()) return toast('There is nothing to save yet.');
   let d = { title: t.title };
   if (!t.savedId) {
-    const known = await api('saved').then(r => [...new Set(r.items.map(x => x.project).filter(Boolean))]).catch(() => []);
+    const r = await api('saved').catch(() => ({ items: [], lists: {} })), uniq = (...x) => [...new Set(x.flat().filter(Boolean))];
     const enter = e => { if (e.key === 'Enter') { e.preventDefault(); e.target.closest('dialog').querySelector('.primary').click(); } };
-    const name = h('input', { value: /^Query \d+$/.test(t.title) ? '' : t.title, 'aria-label': 'Name', onkeydown: enter });
-    const project = h('input', { value: localStorage.project || '', list: 'dl-saved', placeholder: 'Optional', 'aria-label': 'Project', onkeydown: enter }), notes = h('input', { placeholder: 'Optional', 'aria-label': 'Notes', onkeydown: enter });
-    const read = to => ({ to, title: name.value.trim() || t.title, project: project.value.trim(), notes: notes.value.trim() });
-    d = await ask('Save query', h('div', { class: 'f', style: 'grid-template-columns:90px minmax(0,1fr)' }, h('label', {}, 'Name'), name, h('label', {}, 'Project'), h('div', {}, project, h('datalist', { id: 'dl-saved' }, known.map(value => h('option', { value })))), h('label', {}, 'Notes'), notes),
-      [['Cancel', null], ['Add to Google Sheet…', () => read('sheet'), 'plain'], ['Save in app', () => read('app'), 'primary']]);
+    const line = (label, value, list) => { const i = h('input', { value, 'aria-label': label, placeholder: label === 'Name' ? '' : 'Optional', list: list ? 'dl-' + label.split(' ')[0] : null, onkeydown: enter }); return [i, h('label', {}, label), h('div', {}, i, list ? h('datalist', { id: 'dl-' + label.split(' ')[0] }, list.map(value => h('option', { value }))) : null)]; };
+    const [name, ...a] = line('Name', /^Query \d+$/.test(t.title) ? '' : t.title), [project, ...b] = line('Project', localStorage.project || '', uniq(r.items.map(x => x.project), r.lists.projects || []));
+    const [who, ...c] = line('Requested by', '', uniq(r.lists.people || [], r.items.map(x => x.requester))), [notes, ...e] = line('Notes', '');
+    const sheet = h('input', { type: 'checkbox', checked: toSheet === true || (sheetReady() && localStorage.toSheet === '1') });
+    d = await ask('Save query', h('div', { class: 'f', style: 'grid-template-columns:110px minmax(0,1fr)' }, a, b, c, e, h('span'),
+      app.remote && !sheetReady() ? null : h('label', { class: 'check' }, sheet, h('span', {}, sheetReady() ? `Also add to Google Sheet (${app.settings.sheetSetup.tab})` : 'Also add to a Google Sheet'))),
+      [['Cancel', null], ['Save', () => ({ title: name.value.trim() || t.title, project: project.value.trim(), requester: who.value.trim(), notes: notes.value.trim(), sheet: sheet.checked }), 'primary']]);
     if (!d) return;
     localStorage.project = d.project;
-    if (d.to === 'sheet') return pushQuery({ sql, ...d });
+    if (toSheet !== true) localStorage.toSheet = d.sheet ? '1' : '';
   }
   try {
-    t.savedId = (await api('saved/put', { id: t.savedId, title: d.title, sql, ...(d.to ? { project: d.project, notes: d.notes } : {}) })).id;
+    const { sheet, ...rest } = d;
+    t.savedId = (await api('saved/put', { id: t.savedId, sql, ...rest })).id;
     t.title = d.title; drawTabs(); saveTabs(); side.refresh('saved');
-    toast(`Saved ${d.title}`, false, ['Add to Google Sheet', async () => { const x = (await api('saved')).items.find(i => i.id === t.savedId); if (x) pushSaved(x); }]);
+    const id = t.savedId;
+    if (sheet || toSheet === true) return pushSaved(id);
+    toast(`Saved ${d.title}`, false, ['Add to sheet', () => pushSaved(id)]);
   } catch (e) { toast(e.message, true); }
 }
-const pushSaved = app.pushSaved = x => pushQuery({ sql: x.sql, title: x.title, project: x.project || '', notes: x.notes || '', savedId: x.id, pushed: x.pushed ? JSON.parse(x.pushed) : null });
+/** The Fetch box starts at the number from Settings and can differ until the page is reloaded. */
+function fillCaps() {
+  const box = $('#cap');
+  if (box.options.length) return;
+  const n = app.settings.rowCap ?? 1000;
+  box.replaceChildren(...[...CAPS, ...(CAPS.some(c => c[0] === n) ? [] : [[n, n.toLocaleString('en-IN') + ' rows']])].map(([value, label]) => h('option', { value: String(value), selected: value === n }, label)));
+}
+app.capChanged = () => { $('#cap').replaceChildren(); fillCaps(); };
+app.pushSaved = pushSaved;
 
 // --- running
 app.partCols = () => (app.settings.partitionColumns || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
@@ -277,10 +290,10 @@ function wire() {
   on('#btn-run', () => run()); on('#btn-stop', () => cancel(tab())); on('#btn-format', format); on('#btn-save', save); on('#btn-claude', () => claude.toggle()); on('#btn-settings', () => openSettings());
   on('#conn', e => {
     const ps = app.settings.profiles;
+    if (app.remote) return toast('Change the connection on the computer the app runs on.');
     if (!ps.length) return openSettings('connections');
     menu(e.currentTarget, [...ps.map(p => [(p.id === app.settings.activeProfile ? '✓ ' : '') + p.name, async () => { app.settings = await api('settings', { activeProfile: p.id }); app.connChanged(); }]), ['Connection settings…', () => openSettings('connections')]]);
   });
-  $('#cap').addEventListener('change', async e => { try { app.settings = await api('settings', { rowCap: +e.target.value }); } catch (x) { toast(x.message, true); } });
   const names = async (kind, name, list) => { try { const l = await meta.get(kind, name); $(list).replaceChildren(...l.map(value => h('option', { value }))); } catch { /* suggestions only */ } };
   $('#catalog').addEventListener('focus', () => profile() && names('catalogs', '', '#dl-cat'));
   $('#schema').addEventListener('focus', () => profile() && meta.catalog && names('schemas', meta.catalog, '#dl-sch'));
@@ -364,7 +377,8 @@ async function listen() {
 // --- start
 async function boot() {
   const st = await api('state');
-  Object.assign(app, { settings: st.settings, parquet: st.parquet, bridge: st.bridge, version: st.version, startup: st.startup, os: st.os, launcher: st.launcher });
+  Object.assign(app, { settings: st.settings, remote: !!st.remote, name: APP, bridge: st.bridge, version: st.version, startup: st.startup, os: st.os, launcher: st.launcher });
+  document.body.classList.toggle('remote', app.remote);
   setup(monaco, () => app.settings);
   app.editor = monaco.editor.create($('#editor'), { ...app.editorOptions(), model: null, automaticLayout: true, fixedOverflowWidgets: true, quickSuggestions: { other: true, comments: false, strings: false }, suggest: { showWords: false, preview: false, localityBonus: false }, inlineSuggest: { enabled: true }, ariaLabel: 'SQL editor' });
   marks = app.editor.createDecorationsCollection();
@@ -382,9 +396,9 @@ async function boot() {
   }
   wire(); side.init();
   if (app.tabs.length) app.activate(app.tabs.some(t => t.id === st.tabs.active) ? st.tabs.active : app.tabs[0].id); else app.openTab();
-  if (localStorage.claude) claude.toggle(true);
+  if (localStorage.claude && !app.remote) claude.toggle(true);
   app.refresh(); poll(); listen(); loadNames();
   document.fonts.load('13px "JetBrains Mono Variable"').then(() => monaco.editor.remeasureFonts());
-  if (!app.settings.profiles.length) openSettings('connections'); else app.editor.focus();
+  if (!app.settings.profiles.length && !app.remote) openSettings('connections'); else app.editor.focus();
 }
 boot().catch(e => { document.body.replaceChildren(h('div', { class: 'empty' }, `${APP} couldn't start: ${e.message}`)); console.error(e); });

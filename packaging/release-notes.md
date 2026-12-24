@@ -1,4 +1,4 @@
-A local SQL workbench for Trino. It runs on your own computer and opens in your browser. **New in 0.3.0: Mac and Linux.**
+A local SQL workbench for Trino. It runs on your own computer and opens in your browser. **New in 0.3.0:** Mac and Linux, access from other devices, and one-click archiving to a Google Sheet.
 
 | Your computer | Download |
 | --- | --- |
@@ -18,5 +18,9 @@ GitHub built these files from this source. `SHA256SUMS.txt` lets you check a dow
 What changed:
 
 - Mac and Linux versions, tested automatically on GitHub's computers. Nobody has used them day to day yet, so please report problems.
+- Other devices on your private network can open QHutch, after entering an access code. Off unless you switch it on in Settings, Network
+- Google Sheet archive: choose the sheet and columns once, then add a query with one click
+- Queries fetch 1,000 rows unless you choose another number in Settings, Editor. Downloads offer to fetch the rest
+- Parquet downloads now work in the packaged app
 - QHutch can start by itself when you sign in, now on all three systems (Settings, Start and stop)
 - On Mac and Linux, saved passwords are readable only by your user but **not encrypted**. On Windows they are encrypted.

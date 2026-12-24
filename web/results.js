@@ -1,5 +1,5 @@
 // Results panel: progress strip, rows, summary, stages and download.
-import { $, h, api, toast, menu, num, short, bytes, dur, copy, debounce } from './lib.js';
+import { $, h, api, toast, ask, menu, num, short, bytes, dur, copy, debounce } from './lib.js';
 import { app, tab, live, curRun, keyFor } from './state.js';
 import { makeGrid } from './grid.js';
 
@@ -44,13 +44,26 @@ function bar(t, r, view) {
       const f = debounce(q => grid?.find(q), 250);
       out.append(h('input', { type: 'search', placeholder: 'Find in rows', 'aria-label': 'Find in rows', value: r.ui?.find || '', disabled: !ended, oninput: e => f(e.target.value.trim()) }));
     }
-    out.append(h('button', { class: 'plain', disabled: !ended, onclick: e => menu(e.currentTarget, [['CSV', 'csv'], ['Excel (.xlsx)', 'xlsx'], ['Tab-separated', 'tsv'], ['JSON lines', 'jsonl'], ...(app.parquet ? [['Parquet', 'parquet']] : [])]
+    out.append(h('button', { class: 'plain', disabled: !ended, onclick: e => menu(e.currentTarget, [['CSV', 'csv'], ['Excel (.xlsx)', 'xlsx'], ['Tab-separated', 'tsv'], ['JSON lines', 'jsonl'], ['Parquet', 'parquet']]
       .map(([l, f]) => [l, () => download(r, f, t.title)])) }, 'Download'));
   }
   return out;
 }
 
 async function download(r, format, name) {
+  if (r.capped) {
+    const what = await ask('Download all rows?', h('p', {}, `Only the first ${num(r.nrows)} rows were fetched. To download everything, the query runs again without a limit.`),
+      [['Cancel', null], [`Only these ${num(r.nrows)}`, 'part'], ['Run again and download all', 'all', 'primary']]);
+    if (!what) return;
+    if (what === 'all') {
+      const t = tab(), ids = await app.rerun(r, 0);
+      if (!ids) return;
+      const full = t.runs.find(x => x.id === ids[0]);
+      while (live(full)) await new Promise(ok => setTimeout(ok, 300));
+      if (full.state !== 'finished') return;
+      r = full;
+    }
+  }
   try {
     const { url } = await api('run/export', { id: r.id, format, name });
     const a = h('a', { href: url, download: '' });

@@ -1,9 +1,12 @@
 // Settings dialog.
 import { h, api, toast, ask, num, copy, APP } from './lib.js';
-import { app, ACTIONS, keyFor, combo, live } from './state.js';
+import { app, ACTIONS, CAPS, keyFor, combo, live } from './state.js';
+import { FROM, setupSheet } from './push.js';
 
-const PAGES = [['connections', 'Connections', connections], ['editor', 'Editor', editor], ['safety', 'Safety', safety], ['keys', 'Shortcuts', keys], ['base', 'Query base', base], ['claude', 'Claude', claude], ['start', 'Start and stop', start], ['about', 'About', about]];
+const PAGES = [['connections', 'Connections', connections], ['editor', 'Editor', editor], ['safety', 'Safety', safety], ['keys', 'Shortcuts', keys], ['base', 'Query base', base], ['sheet', 'Google Sheet', sheet], ['claude', 'Claude', claude], ['network', 'Network', network], ['start', 'Start and stop', start], ['about', 'About', about]];
 const FRESH = { name: '', url: '', user: '', auth: 'password', catalog: '', schema: '', timezone: '', source: '', sessionProps: '', caFile: '', verifyTls: true, readOnly: false };
+const REMOTE = ['editor', 'about']; // what makes sense on another device
+const pages = () => app.remote ? PAGES.filter(p => REMOTE.includes(p[0])) : PAGES;
 let dlg = null, page = 'connections', body, nav;
 
 export function openSettings(p) {
@@ -18,7 +21,8 @@ export function openSettings(p) {
 }
 export const redraw = p => { if (dlg && page === p) draw(); };
 function draw() {
-  nav.replaceChildren(...PAGES.map(([id, label]) => h('button', { role: 'tab', 'aria-selected': String(id === page), onclick: () => { page = id; draw(); } }, label)));
+  if (!pages().some(p => p[0] === page)) page = 'editor';
+  nav.replaceChildren(...pages().map(([id, label]) => h('button', { role: 'tab', 'aria-selected': String(id === page), onclick: () => { page = id; draw(); } }, label)));
   body.scrollTop = 0;
   body.replaceChildren(...PAGES.find(p => p[0] === page)[2]().flat().filter(Boolean));
 }
@@ -86,9 +90,10 @@ function editor() {
     field('Text size', pick([11, 12, 13, 14, 15, 16, 18, 20].map(x => [x, x]), s.fontSize, v => put({ fontSize: +v }))),
     h('span'), check('Suggest the next line as grey text', s.ghostText, v => put({ ghostText: v }), 'Learned from your own queries. Press Tab to accept.'),
     h('span'), check('Notify me when a query finishes in the background', s.notify, async v => { if (v && 'Notification' in window && Notification.permission !== 'granted') await Notification.requestPermission(); put({ notify: v }); }, 'Notification' in window && Notification.permission !== 'granted' ? 'Chrome has not been given permission yet. Turn this off and on to allow it.' : ''),
-    field('Schemas to load', h('textarea', { value: s.favouriteSchemas, placeholder: 'hive.sales\nhive.marketing', spellcheck: false, onchange: e => put({ favouriteSchemas: e.target.value }) }), 'One per line. Their table names are ready as you type.')),
-  h('h3', {}, 'Table names'), h('p', {}, 'Table and column names are remembered for 7 days.'),
-  h('button', { class: 'plain', onclick: async () => { await api('meta/clear'); app.connChanged(); toast('Names will load again from Trino.'); } }, 'Forget and reload')];
+    app.remote ? null : field('Schemas to load', h('textarea', { value: s.favouriteSchemas, placeholder: 'hive.sales\nhive.marketing', spellcheck: false, onchange: e => put({ favouriteSchemas: e.target.value }) }), 'One per line. Their table names are ready as you type.')),
+  app.remote ? null : [h('h3', {}, 'Results'), h('div', { class: 'f' }, field('Rows to fetch', pick(CAPS, s.rowCap, async v => { await put({ rowCap: +v }); app.capChanged(); }), 'A query stops on the cluster once it has this many rows. The Fetch box next to Run changes it until you reload the page.'))],
+  app.remote ? null : [h('h3', {}, 'Table names'), h('p', {}, 'Table and column names are remembered for 7 days.'),
+  h('button', { class: 'plain', onclick: async () => { await api('meta/clear'); app.connChanged(); toast('Names will load again from Trino.'); } }, 'Forget and reload')]].flat();
 }
 function safety() {
   const s = app.settings;
@@ -182,6 +187,38 @@ function claude() {
     field('Your SQL style', h('textarea', { value: s.houseStyle, style: 'min-height:210px', onchange: e => put({ houseStyle: e.target.value }) }), 'Claude follows this when it writes SQL. The Format button has its own fixed version.')),
   h('h3', {}, 'Claude Desktop'), h('p', {}, 'To let Claude Desktop read your open tabs and propose edits, add this to its configuration file (Settings, Developer, Edit Config). Every run still needs your approval here.'),
   h('pre', { class: 'snip' }, conf), h('button', { class: 'plain', onclick: () => copy(conf) }, 'Copy')];
+}
+
+// --- Google Sheet archive
+function sheet() {
+  const x = app.settings.sheetSetup || {}, name = app.settings.sources.find(s => s.url === x.url)?.name;
+  const label = f => f.from === 'text' ? `"${f.text}"` : FROM.find(o => o[0] === f.from)?.[1];
+  return [h('h3', {}, 'Your archive sheet'), h('p', {}, 'Saved queries can be added to a Google Sheet with one click. Each time adds a new row. Changing or deleting a query here never touches the sheet.'),
+    x.tab ? h('div', { class: 'card' }, h('p', { style: 'margin-top:0' }, h('b', {}, name || 'Google Sheet'), ', tab ', h('b', {}, x.tab), ' ', h('a', { href: x.url, target: '_blank', rel: 'noreferrer' }, 'Open')),
+      h('div', { class: 'f' }, x.fields.flatMap(f => [h('span', {}, f.name), h('span', { class: 'soft' }, label(f))]))) : h('p', { class: 'soft' }, 'Not set up yet.'),
+    h('div', { class: 'row' }, h('button', { class: x.tab ? 'plain' : 'primary', onclick: async () => { if (await setupSheet()) { toast('Saved. One click now adds a query.'); draw(); } } }, x.tab ? 'Change' : 'Set up'),
+      x.tab ? h('button', { class: 'plain', onclick: async () => { try { app.settings = await api('sheet/setup', {}); draw(); } catch (e) { toast(e.message, true); } } }, 'Forget this sheet') : null)];
+}
+
+// --- other devices on the network
+function network() {
+  const box = h('div', {}, h('p', { class: 'soft' }, 'Checking…'));
+  const show = r => box.replaceChildren(...[
+    check('Let other devices on my network open ' + APP, r.on, async on => {
+      if (on && !await ask('Open it to your network?', h('div', {}, h('p', {}, 'Anyone on the same network who has the access code can run queries with your Trino sign-in and see your history, saved queries and results.'),
+        h('p', {}, 'The connection is not encrypted, so use this only on a network you trust, not on public Wi-Fi. On a work network, check that your company allows it.')), [['Cancel', null], ['Switch on', 'yes', 'primary']])) return draw();
+      go({ on });
+    }, 'Off unless you switch it on. Only private addresses such as 192.168.x.x and 10.x.x.x can connect.'),
+    ...(r.on ? [h('h3', {}, 'On the other device'), r.urls.length ? h('p', {}, 'Open ' + (r.urls.length > 1 ? 'one of these addresses' : 'this address') + ' in a browser.' + (r.urls.length > 1 ? ' If one does not answer, try the next.' : '')) : h('p', { class: 'bad' }, 'This computer is not on a private network at the moment. The address appears here once it is.'),
+      ...r.urls.map(u => h('div', { class: 'row', style: 'margin:6px 0' }, h('code', { style: 'font-size:16px' }, u), h('button', { class: 'plain', onclick: () => copy(u) }, 'Copy'))),
+      ...Object.keys(r.errors).map(ip => h('p', { class: 'bad' }, `Couldn't open ${ip}: ${r.errors[ip]}`)),
+      h('h3', {}, 'Access code'), h('div', { class: 'row' }, h('span', { class: 'lancode' }, r.code), h('button', { class: 'plain', onclick: () => copy(r.code) }, 'Copy'), h('button', { class: 'plain', onclick: () => go({ newCode: true }) }, 'New code')),
+      h('p', { class: 'soft' }, `${r.devices ? `${r.devices} signed in now. ` : ''}A new code signs every device out. A device stays signed in for up to 7 days, or until ${APP} restarts.`),
+      app.os === 'windows' ? h('p', { class: 'soft' }, 'The first time, Windows may ask whether to allow access. Choose Private networks. If a device still cannot connect, a firewall on this computer or your company network is blocking it.') : h('p', { class: 'soft' }, 'If a device cannot connect, a firewall on this computer or your network is blocking it.'),
+      h('p', { class: 'soft' }, 'Other devices have their own tabs. They cannot change connections, passwords or these settings, or use Claude.')] : [])]);
+  const go = async b => { try { show(await api('lan', b)); } catch (e) { toast(e.message, true); } };
+  go({});
+  return [h('h3', {}, 'Use it from other devices'), box];
 }
 
 // --- start and stop

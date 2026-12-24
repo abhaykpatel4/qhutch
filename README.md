@@ -8,7 +8,7 @@ A local SQL workbench for [Trino](https://trino.io). It runs on your own compute
 
 - **Tabs that run side by side**, and reopen after a restart.
 - **Live progress**: percentage, splits, rows and data read, CPU and memory. **Kill query** ends the query on the cluster, not only in the app.
-- **Results** you can sort, search, summarise and download as CSV or Excel. Long IDs keep every digit.
+- **Results** you can sort, search, summarise and download as CSV, Excel, JSON lines or Parquet. Long IDs keep every digit.
 - **Suggestions** for tables, columns and functions, plus the joins and filters you have used before. They are worked out on your computer, without AI.
 - **Safety checks** before DROP or DELETE, and when a partition filter is missing.
 - **Saved queries by project**, which you can also add to a Google Sheet in the layout it already has.
@@ -49,7 +49,13 @@ The panel uses [Claude Code](https://code.claude.com/docs) and your own Claude p
 
 The app asks to read sheets only. It asks for permission to edit the first time you add a query to a sheet. It always inserts new rows and never overwrites cells.
 
-How a query is placed depends on the tab's first row, which must have a `Query` or `SQL` column:
+### Your archive sheet
+
+Under **Settings, Google Sheet**, choose a sheet, a tab and what goes into each column: today's date, the query's name, project, who asked for it, notes, or a fixed text. You do this once. After that, **Add to sheet** next to a saved query adds it as a new row with one click. If the sheet's columns are renamed later, the app asks you to check the setup again instead of guessing.
+
+The sheet is an archive. Changing or deleting a query in the app never touches it.
+
+Where the row goes depends on the tab's first row, which must have a `Query` or `SQL` column:
 
 | Your tab has | Where the query goes |
 | --- | --- |
@@ -57,9 +63,17 @@ How a query is placed depends on the tab's first row, which must have a `Query` 
 | A `Project` column | At the end, with the project filled in |
 | Neither | At the end |
 
+## Use it from other devices (optional)
+
+**Settings, Network** lets other devices on the same private network open the app at an address such as `192.168.x.x:8765`. It is off unless you switch it on.
+
+- A device must enter the access code shown on that page. After 8 wrong codes, everyone waits a minute.
+- It can run queries **with your Trino sign-in** and see your history, saved queries and results. It can't see or change connections, passwords, sign-ins or paths, and can't use Claude.
+- The connection is **not encrypted**. Use it only on a network you trust.
+
 ## Your data
 
-Connections, passwords, sheet links, history and saved queries are kept in `.qhutch` in your user folder, never in this folder. On Windows, passwords and tokens are encrypted for your Windows user. On Mac and Linux they are only protected by file permissions. The app listens on `127.0.0.1` only.
+Connections, passwords, sheet links, history and saved queries are kept in `.qhutch` in your user folder, never in this folder. On Windows, passwords and tokens are encrypted for your Windows user. On Mac and Linux they are only protected by file permissions. The app listens on `127.0.0.1` only, unless you switch on access from other devices.
 
 ## Develop
 
@@ -68,6 +82,8 @@ Python standard library and plain JavaScript, with no build step.
 ```
 python tests/test_smoke.py     # server, against a stand-in for Trino
 python tests/test_push.py      # Google Sheets, against a sheet in memory
+python tests/test_lan.py       # access from other devices, and what must stay closed
+python tests/test_parquet.py   # Parquet files, read back with other tools if installed
 python tests/test_startup.py   # start at sign-in, and stop
 python tests/test_private.py   # fails if anything personal would be published
 ```

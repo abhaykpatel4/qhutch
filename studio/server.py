@@ -1,5 +1,5 @@
 """Local web server. Listens on this computer only."""
-import html, json, mimetypes, os, re, secrets, signal, socketserver, sys, threading, time, traceback, urllib.request, uuid, webbrowser
+import hashlib, html, json, mimetypes, os, re, secrets, signal, socketserver, sys, threading, time, traceback, urllib.request, uuid, webbrowser
 from collections import OrderedDict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from datetime import datetime
 
 from . import claude, export, push, sheets, startup
+from .lan import ALLOWED, SETTINGS, Lan, private
 from .brand import NAME, ROOT, SLUG, TAGLINE, VERSION
 from .system import FROZEN, OS
 from .formatter import format_sql
@@ -35,6 +36,7 @@ class Studio:
         self.asks = {}  # runs Claude wants to start
         self.lock = threading.RLock()
         self.port = None
+        self.lan, self.push_lock = None, threading.Lock()
         for f in (HOME / "results").glob("*.jsonl"):
             try:
                 f.unlink()
@@ -337,9 +339,27 @@ def public_settings(st):
     return s
 
 
+def remote_settings(st):
+    """What another device gets to see: enough to work, nothing about accounts, links or paths."""
+    s = public_settings(st)
+    keep = SETTINGS | {"activeProfile", "rowCap", "partitionGuard", "partitionColumns", "confirmDestructive", "favouriteSchemas", "keys", "googleCanWrite", "googleSignedIn"}
+    return {**{k: v for k, v in s.items() if k in keep}, "sources": [], "claudeReadsRows": False,
+            "profiles": [{k: p.get(k) for k in ("id", "name", "catalog", "schema", "readOnly", "color")} for p in s["profiles"]],
+            "sheetSetup": {k: s["sheetSetup"][k] for k in ("tab",) if k in s["sheetSetup"]}}
+
+
+class SheetAccess(UserError):
+    code = "access"
+
+
+class AlreadyAdded(UserError):
+    code = "again"
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     st: Studio = None
+    remote = False  # True for other devices on the network, see Remote below
 
     def log_message(self, *a):
         pass
@@ -360,6 +380,18 @@ class Handler(BaseHTTPRequestHandler):
         # Stops other websites from reaching this server through a renamed host.
         return self.headers.get("Host", "") in (f"127.0.0.1:{self.st.port}", f"localhost:{self.st.port}")
 
+    def page_token(self):
+        return self.st.token
+
+    def refuse(self, code, error):
+        """Read what was sent, up to a limit, so that the browser gets the answer and not a broken connection."""
+        self.close_connection = True
+        try:
+            self.rfile.read(max(0, min(int(self.headers.get("Content-Length") or 0), 1 << 16)))
+        except (OSError, ValueError):
+            pass
+        self.reply(code, {"error": error})
+
     def do_GET(self):
         u = urlsplit(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -367,7 +399,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "Wrong host"})
         try:
             if u.path == "/":
-                page = (ROOT / "web/index.html").read_text("utf-8").replace("__TOKEN__", self.st.token).replace("__NAME__", html.escape(NAME)).replace("__TAGLINE__", html.escape(TAGLINE))
+                page = (ROOT / "web/index.html").read_text("utf-8").replace("__TOKEN__", self.page_token()).replace("__NAME__", html.escape(NAME)).replace("__TAGLINE__", html.escape(TAGLINE))
                 return self.reply(200, page.encode(), "text/html; charset=utf-8", {
                     "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
                     "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
@@ -418,9 +450,8 @@ class Handler(BaseHTTPRequestHandler):
             tmp.unlink(missing_ok=True)
 
     def do_POST(self):
-        if not self.host_ok() or not secrets.compare_digest(self.headers.get("X-Studio-Token", ""), self.st.token):
-            self.close_connection = True
-            return self.reply(403, {"error": "This page is out of date. Reload it."})
+        if not self.host_ok() or not secrets.compare_digest(self.headers.get("X-Studio-Token", "").encode(), self.page_token().encode()):
+            return self.refuse(403, "This page is out of date. Reload it.")
         try:
             raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             name = self.path[5:].replace("/", "_")
@@ -430,7 +461,7 @@ class Handler(BaseHTTPRequestHandler):
             res = fn(raw) if name == "import" else fn(json.loads(raw or b"{}"))
             self.reply(200, res if res is not None else {})
         except (UserError, TrinoError, sheets.SourceError) as e:
-            self.reply(400, {"error": str(e), "login": isinstance(e, LoginNeeded)})
+            self.reply(400, {"error": str(e), "login": isinstance(e, LoginNeeded), "code": getattr(e, "code", None)})
         except (BrokenPipeError, ConnectionError):
             pass
         except Exception as e:
@@ -439,13 +470,15 @@ class Handler(BaseHTTPRequestHandler):
 
     # --- API
     def api_state(self, b):
-        return {"settings": public_settings(self.st), "tabs": self.st.store.get("tabs"), "parquet": export.has_parquet(),
+        if self.remote:
+            return {"settings": remote_settings(self.st), "tabs": self.st.store.get("tabs:remote"), "version": VERSION, "os": OS, "launcher": NAME, "remote": True}
+        return {"settings": public_settings(self.st), "tabs": self.st.store.get("tabs"),
                 "bridge": claude.bridge_command(), "version": VERSION, "startup": startup.status(),
                 "os": OS,
                 "launcher": NAME if FROZEN else "start.bat" if OS == "windows" else "app.py"}
 
     def api_tabs(self, b):
-        self.st.store.put("tabs", b)
+        self.st.store.put("tabs:remote" if self.remote else "tabs", b)  # other devices have their own tabs
 
     def api_startup(self, b):
         try:
@@ -456,7 +489,15 @@ class Handler(BaseHTTPRequestHandler):
     def api_quit(self, b):
         threading.Timer(0.3, self.server.shutdown).start()
 
+    def api_lan(self, b):
+        if "on" in b:
+            self.st.lan.set_on(b["on"])
+        return self.st.lan.status(b.get("newCode", False))
+
     def api_settings(self, b):
+        if self.remote:
+            self.st.store.save_settings({k: v for k, v in b.items() if k in SETTINGS})
+            return remote_settings(self.st)
         b.pop("profiles", None)
         self.st.store.save_settings(b)
         if "favouriteSchemas" in b:
@@ -580,19 +621,20 @@ class Handler(BaseHTTPRequestHandler):
         self.st.rebuild()
 
     def api_saved(self, b):
-        return {"items": self.st.store.q("SELECT * FROM saved ORDER BY project IS NULL OR project = '', project COLLATE NOCASE, title COLLATE NOCASE")}
+        return {"items": self.st.store.q("SELECT * FROM saved ORDER BY project IS NULL OR project = '', project COLLATE NOCASE, title COLLATE NOCASE"),
+                "lists": self.st.store.get("sheet:lists") or {}}
 
     def api_saved_put(self, b):
         st = self.st.store
         if b.get("id"):
             i = b["id"]
             st.x("UPDATE saved SET title=?, sql=?, ts=? WHERE id=?", (b["title"], b["sql"], time.time(), i))
-            for k in ("project", "notes"):
+            for k in ("project", "requester", "notes"):
                 if k in b:
                     st.x(f"UPDATE saved SET {k}=? WHERE id=?", (b[k].strip(), i))
         else:
-            i = st.x("INSERT INTO saved(ts,title,sql,project,notes) VALUES(?,?,?,?,?)",
-                     (time.time(), b["title"], b["sql"], (b.get("project") or "").strip(), (b.get("notes") or "").strip()))
+            i = st.x("INSERT INTO saved(ts,title,sql,project,requester,notes) VALUES(?,?,?,?,?,?)",
+                     (time.time(), b["title"], b["sql"], (b.get("project") or "").strip(), (b.get("requester") or "").strip(), (b.get("notes") or "").strip()))
         threading.Thread(target=self.st.rebuild, daemon=True).start()
         return {"id": i}
 
@@ -605,15 +647,40 @@ class Handler(BaseHTTPRequestHandler):
 
     def api_sheet_layout(self, b):
         lay = push.layout(self.st.google, b["url"], b["tab"])
-        return {k: lay[k] for k in ("kind", "fields", "projects")}
+        return {k: lay[k] for k in ("kind", "fields", "projects", "people")}
+
+    def api_sheet_setup(self, b):
+        """Remember the sheet, the tab and what goes into each column."""
+        if not b.get("url"):
+            self.st.store.save_settings({"sheetSetup": {}})
+            return public_settings(self.st)
+        lay = push.layout(self.st.google, b["url"], b["tab"])
+        fields = [{"name": f["name"], "from": f["from"] if f["from"] in push.FROM else "", "text": (f.get("text") or "").strip()} for f in b["fields"]]
+        setup = {"url": b["url"], "tab": b["tab"], "kind": lay["kind"], "fields": fields}
+        push.match(setup, lay)
+        self.st.store.save_settings({"sheetSetup": setup, "pushUrl": b["url"], "pushTab": b["tab"]})
+        self.st.store.put("sheet:lists", {"projects": lay["projects"], "people": lay["people"]})
+        return public_settings(self.st)
 
     def api_sheet_push(self, b):
-        if not self.st.google.can_write():
-            raise UserError("Allow changes to Google Sheets first.")
-        r = push.add(self.st.google, b["url"], b["tab"], b.get("values") or {}, b.get("project"), b["sql"], b.get("newTab"))
-        self.st.store.save_settings({"pushUrl": b["url"], "pushTab": r["tab"]})
-        if b.get("savedId"):
-            self.st.store.x("UPDATE saved SET pushed=? WHERE id=?", (json.dumps({"ts": time.time(), "tab": r["tab"], "link": r["link"]}), b["savedId"]))
+        """Add one saved query as a new row. The sheet is an archive: it is never changed or cleaned up from here."""
+        st = self.st
+        if not st.google.can_write():
+            raise SheetAccess("Allow changes to Google Sheets first.")
+        x = next(iter(st.store.q("SELECT * FROM saved WHERE id=?", (b["id"],))), None)
+        if not x:
+            raise UserError("Save the query first.")
+        x, sha = dict(x), hashlib.sha256(x["sql"].encode()).hexdigest()[:16]
+        was = json.loads(x["pushed"]) if x["pushed"] else None
+        if was and was.get("sha", sha) == sha and not b.get("again"):
+            raise AlreadyAdded(f"This version is already in {was['tab']}.")
+        with st.push_lock:  # two quick clicks must not add two rows
+            now = st.store.q("SELECT pushed FROM saved WHERE id=?", (b["id"],))
+            if now and now[0]["pushed"] != x["pushed"]:
+                raise AlreadyAdded("This version was added a moment ago.")
+            r = push.add(st.google, st.store.settings()["sheetSetup"], {k: x[k] or "" for k in ("title", "project", "requester", "notes", "sql")})
+            st.store.x("UPDATE saved SET pushed=? WHERE id=?", (json.dumps({"ts": time.time(), "tab": r["tab"], "link": r["link"], "sha": sha}), b["id"]))
+        st.store.put("sheet:lists", {"projects": r.pop("projects"), "people": r.pop("people")})
         return r
 
     def api_source_add(self, b):
@@ -700,6 +767,69 @@ class Handler(BaseHTTPRequestHandler):
             x["event"].set()
 
 
+LOGIN = """<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>{name}</title>
+<style>body{{font:16px system-ui;background:#f0f4f7;color:#16242e;display:grid;place-items:center;min-height:95vh;margin:0}}form{{background:#fff;padding:28px;border-radius:14px;width:min(320px,86vw)}}
+h1{{font-size:20px}}input,button{{font:inherit;width:100%;box-sizing:border-box;padding:11px;border-radius:8px;border:1px solid #b9c7d1}}input{{text-transform:uppercase;letter-spacing:2px;margin:6px 0 14px}}
+button{{background:#0d5c75;color:#fff;border:0;font-weight:650}}p{{color:#b3261e}}small{{color:#51636f;display:block;margin-top:14px}}</style>
+<form method=post action=/login><h1>{name}</h1><label for=c>Access code</label><input id=c name=code autocomplete=off autocapitalize=characters autofocus required maxlength=20>
+<p role=alert>{error}</p><button>Open</button><small>The code is in {name} on the computer it runs on: Settings, Network.</small></form>"""
+
+
+class Remote(Handler):
+    """The same app for another device on the network: a code first, then only the calls listed in lan.py."""
+    remote = True
+    timeout = 60
+
+    def host_ok(self):
+        ip = self.connection.getsockname()[0]
+        return private(self.client_address[0]) and self.headers.get("Host") == f"{ip}:{self.st.port}"
+
+    def session(self):
+        for part in self.headers.get("Cookie", "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == "qhutch":
+                return self.st.lan.token(v)
+        return None
+
+    def page_token(self):
+        return self.session() or secrets.token_urlsafe(32)  # without a session nothing can match
+
+    def login_page(self, code=200, error=""):
+        self.close_connection = True
+        self.reply(code, LOGIN.format(name=html.escape(NAME), error=html.escape(error)).encode(), "text/html; charset=utf-8", {
+            "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Connection": "close",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"})
+
+    def do_GET(self):
+        if not self.host_ok():
+            return self.reply(403, {"error": "Wrong host"})
+        path = urlsplit(self.path).path
+        if not self.session():
+            return self.login_page() if path == "/" else self.reply(403, {"error": "Enter the access code first."})
+        if path.startswith("/oauth/"):
+            return self.reply(404, {"error": "Not found"})
+        super().do_GET()
+
+    def do_POST(self):
+        if self.path == "/login" and self.host_ok():
+            try:
+                raw = self.rfile.read(max(0, min(int(self.headers.get("Content-Length") or 0), 1 << 16)))
+            except (OSError, ValueError):
+                raw = b""
+            typed = parse_qs(raw[:500].decode("utf-8", "replace")).get("code", [""])[0]
+            try:
+                sid = self.st.lan.sign_in(typed)
+            except PermissionError as e:
+                return self.login_page(429, str(e))
+            if not sid:
+                return self.login_page(403, "That code isn't right.")
+            return self.reply(303, b"", "text/plain", {"Location": "/", "Cache-Control": "no-store",
+                                                       "Set-Cookie": f"qhutch={sid}; Path=/; Max-Age={7 * 86400}; HttpOnly; SameSite=Strict"})
+        if self.host_ok() and self.session() and self.path[5:].replace("/", "_") not in ALLOWED:
+            return self.refuse(403, "This is only possible on the computer the app runs on.")
+        super().do_POST()
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = sys.platform != "win32"  # on Windows this would let two copies share a port
@@ -738,6 +868,7 @@ def serve(port=8765, open_browser=True):
         sys.exit(f"Ports {port} to {port + 19} are all in use.")
     st = Handler.st = Studio()
     st.port = srv.server_address[1]
+    st.lan = Lan(st.store, st.port, lambda ip: Server((ip, st.port), Remote))
     (HOME / "server.json").write_text(json.dumps({"port": st.port, "token": st.token}))
     url = f"http://127.0.0.1:{st.port}/"
     print(f"{NAME} is running at {url}\nTo stop it: Settings, Start and stop."

@@ -2,6 +2,8 @@
 import csv, io, json, re, zipfile
 from xml.sax.saxutils import escape
 
+from . import parquet
+from .brand import NAME, VERSION
 from .trino import cell_text, is_numeric
 
 MIME = {"csv": "text/csv; charset=utf-8", "tsv": "text/tab-separated-values; charset=utf-8",
@@ -26,9 +28,20 @@ def write(run, fmt, out):
     elif fmt == "xlsx":
         xlsx(run, out)
     elif fmt == "parquet":
-        parquet(run, out)
+        parquet.write(run, out, unique(names), f"{NAME} {VERSION}")
     else:
         raise ValueError("Unknown format")
+
+
+def unique(names):
+    """Parquet needs different column names: a, a_2, a_3."""
+    out = []
+    for n in names:
+        k, i = n, 2
+        while k in out:
+            k, i = f"{n}_{i}", i + 1
+        out.append(k)
+    return out
 
 
 def _col(i):
@@ -97,34 +110,3 @@ def xlsx(run, out):
                    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + "".join(
             f'<Override PartName="/xl/worksheets/sheet{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
             for i in range(len(names))) + "</Types>")
-
-
-def has_parquet():
-    import importlib.util
-    return importlib.util.find_spec("polars") is not None
-
-
-def parquet(run, out):
-    import polars as pl
-    cols = list(zip(*run.iter_rows())) or [[] for _ in run.columns]
-    series, seen = [], {}
-    for c, vals in zip(run.columns, cols):
-        t, name = c["type"], c["name"]
-        seen[name] = seen.get(name, 0) + 1
-        if seen[name] > 1:
-            name = f"{name}_{seen[name]}"
-        if re.match(r"(tinyint|smallint|integer|bigint)", t):
-            s = pl.Series(name, vals, dtype=pl.Int64)
-        elif t in ("double", "real"):
-            s = pl.Series(name, [None if v is None else float(v) for v in vals], dtype=pl.Float64)
-        elif t == "boolean":
-            s = pl.Series(name, vals, dtype=pl.Boolean)
-        else:
-            s = pl.Series(name, [None if v is None else cell_text(v) for v in vals], dtype=pl.Utf8)
-            m = re.match(r"decimal\((\d+),\s*(\d+)\)", t)
-            if t == "date":
-                s = s.str.to_date(strict=False)
-            elif m:
-                s = s.cast(pl.Decimal(int(m[1]), int(m[2])), strict=False)
-        series.append(s)
-    pl.DataFrame(series).write_parquet(out)

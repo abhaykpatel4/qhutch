@@ -30,10 +30,11 @@ export async function api(path, body = {}, raw) {
   return d;
 }
 
-export function toast(text, bad, action) {
+export function toast(text, bad, action, stay) {
   const t = h('div', { class: 'toast' + (bad ? ' bad' : '') }, text, action ? h('button', { onclick: () => { t.remove(); action[1](); } }, action[0]) : null);
   $('#toasts').append(t);
-  setTimeout(() => t.remove(), bad ? 8000 : 4000);
+  if (!stay) setTimeout(() => t.remove(), bad ? 8000 : 4000);
+  return t;
 }
 
 /** Dialog that resolves with the pressed button's value (null on Esc). */
@@ -67,5 +68,14 @@ export const num = n => n == null ? '–' : Number(n).toLocaleString('en-IN');
 export const short = n => n == null ? '–' : n < 1e4 ? num(Math.round(n)) : n < 1e6 ? (n / 1e3).toFixed(1) + 'K' : n < 1e9 ? (n / 1e6).toFixed(1) + 'M' : (n / 1e9).toFixed(2) + 'B';
 export const bytes = b => { if (b == null) return '–'; let i = 0; while (b >= 1024 && i < 5) { b /= 1024; i++; } return b.toFixed(i && b < 100 ? 1 : 0) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB', 'PB'][i]; };
 export const dur = ms => ms == null ? '–' : ms < 1000 ? ms + ' ms' : ms < 60000 ? (ms / 1000).toFixed(1) + ' s' : ms < 3600000 ? `${Math.floor(ms / 60000)}m ${Math.floor(ms / 1000) % 60}s` : `${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`;
-export const copy = async t => { await navigator.clipboard.writeText(t); toast('Copied'); };
+/** Browsers allow the clipboard API only on this computer or over https, so other devices use the older way. */
+export async function clip(t) {
+  if (navigator.clipboard && isSecureContext) return navigator.clipboard.writeText(t);
+  const a = h('textarea', { value: t, style: 'position:fixed;opacity:0' }), was = document.activeElement;
+  (document.querySelector('dialog[open]') || document.body).append(a); a.select();
+  const ok = document.execCommand('copy');
+  a.remove(); was?.focus();
+  if (!ok) throw new Error("The browser didn't allow copying.");
+}
+export const copy = async t => { try { await clip(t); toast('Copied'); } catch (e) { toast(e.message, true); } };
 export const debounce = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };

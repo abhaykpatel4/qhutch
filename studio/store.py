@@ -27,7 +27,7 @@ DEFAULTS = {
     "activeProfile": None,
     "theme": "light",
     "fontSize": 13,
-    "rowCap": 10000,
+    "rowCap": 1000,
     "ghostText": True,
     "partitionGuard": True,
     "partitionColumns": "dt, ds",
@@ -42,6 +42,7 @@ DEFAULTS = {
     "sources": [],
     "pushUrl": "",
     "pushTab": "",
+    "sheetSetup": {},
     "keys": {},
 }
 
@@ -62,11 +63,17 @@ class Store:
             CREATE INDEX IF NOT EXISTS ix_hist ON history(ts);
             """)
             have = {r["name"] for r in self.db.execute("PRAGMA table_info(saved)")}
-            for c in ("project", "notes", "pushed"):
+            for c in ("project", "notes", "pushed", "requester"):
                 if c not in have:
                     self.db.execute(f"ALTER TABLE saved ADD COLUMN {c} TEXT")
 
     # --- key/value
+        if not self.get("rowCap1000"):  # the default went from 10,000 to 1,000 in 0.3.0; it was stored even when never chosen
+            old = self.get("settings") or {}
+            if old.get("rowCap") == 10000:
+                self.put("settings", {**old, "rowCap": 1000})
+            self.put("rowCap1000", True)
+
     def get(self, k, default=None):
         with self.lock:
             r = self.db.execute("SELECT v FROM kv WHERE k=?", (k,)).fetchone()
