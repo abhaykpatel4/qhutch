@@ -2,7 +2,7 @@
 
 Words in the SQL pick the behaviour: boom fails, slow takes about 10 s, big returns 200,000 rows, wide returns 120 columns.
 """
-import itertools, json, re, sys, time
+import itertools, json, re, sys, time, socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 SEEN, QUERIES, KILLED, IDS = {}, {}, set(), itertools.count(1)
@@ -93,5 +93,11 @@ class H(BaseHTTPRequestHandler):
         self.send_response(204); self.send_header("Content-Length", "0"); self.end_headers()
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):  # no name lookup, which is slow on a Mac
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+    Server(("127.0.0.1", int(sys.argv[1])), H).serve_forever()

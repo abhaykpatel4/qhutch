@@ -1,5 +1,5 @@
 """Local web server. Listens on this computer only."""
-import html, json, mimetypes, os, re, secrets, signal, sys, threading, time, traceback, urllib.request, uuid, webbrowser
+import html, json, mimetypes, os, re, secrets, signal, socketserver, sys, threading, time, traceback, urllib.request, uuid, webbrowser
 from collections import OrderedDict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -703,6 +703,10 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = sys.platform != "win32"  # on Windows this would let two copies share a port
+
+    def server_bind(self):  # without http.server's lookup of this computer's name, which can take many seconds on a Mac
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def running():
