@@ -5,3 +5,4 @@
 web/vendor/** -text
 *.sh text eol=lf
 *.icns binary
+*.command text eol=lf

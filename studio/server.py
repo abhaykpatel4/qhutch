@@ -12,7 +12,7 @@ from .lan import ALLOWED, SETTINGS, Lan, private
 from .brand import EMAIL, NAME, REPO, ROOT, SLUG, TAGLINE, VERSION
 from .system import FROZEN, OS
 from .formatter import format_sql
-from .store import HOME, Store
+from .store import HOME, Store, protection
 from .suggest import Engine
 from .trino import Client, LoginNeeded, Run, TrinoError
 
@@ -508,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
         return {"settings": public_settings(self.st), "tabs": self.st.store.get("tabs"),
                 "bridge": claude.bridge_command(), "version": VERSION, "build": WEB.build, "repo": REPO, "email": EMAIL, "startup": startup.status(), "shortcuts": shortcuts.status(),
                 "os": OS,
-                "launcher": NAME if FROZEN else "start.bat" if OS == "windows" else "app.py"}
+                "secrets": protection(), "launcher": NAME if FROZEN else {"windows": "Start QHutch on Windows.bat", "mac": "Start QHutch on Mac.command"}.get(OS, "Start QHutch on Linux.sh")}
 
     def api_tabs(self, b):
         self.st.store.put("tabs:remote" if self.remote else "tabs", b)  # other devices have their own tabs
@@ -914,12 +914,17 @@ def running():
         return None
 
 
-def show_tray(st, url, stop):
-    """The icon by the clock on Windows. The app works the same without it."""
-    if OS != "windows" or os.environ.get("QHUTCH_NO_TRAY"):
+def show_tray(st, url, stop, bye):
+    """The icon by the clock on Windows, or in the menu bar on a Mac. The app works the same without it."""
+    if OS == "linux" or os.environ.get("QHUTCH_NO_TRAY"):
         return None
     try:
-        from . import tray
+        if OS == "mac":
+            from . import tray_mac as tray
+            if not tray.has_screen():
+                return None
+        else:
+            from . import tray
     except (ImportError, OSError, AttributeError):
         return None
     live = lambda: sum(not r.ended for r in st.runs.values())
@@ -953,6 +958,12 @@ def show_tray(st, url, stop):
             out.append((f"{n} {'query' if n == 1 else 'queries'} running", None))
         return out + [(f"Quit {NAME}", leave)]
 
+    if OS == "mac":
+        def again():  # the app's icon was opened while it is running
+            print(NAME, "was opened again")
+            webbrowser.open(url)
+        t = tray.Tray(tip, items, again, bye)
+        return t
     first = not st.store.get("trayHello")
     st.store.put("trayHello", True)
     t = tray.Tray(tip, items, (f"{NAME} is running", "Its icon is here by the clock, perhaps behind the small arrow. Right-click it for the network address or to quit.") if first else None)
@@ -977,6 +988,7 @@ def serve(port=8765, open_browser=True):
         sys.exit(f"Ports {port} to {port + 19} are all in use.")
     WEB.files  # read before the first request, see Web
     st = Handler.st = Studio()
+    st.store.upgrade_secrets()
     st.port = srv.server_address[1]
     st.lan = Lan(st.store, st.port, lambda ip: Server((ip, st.port), Remote))
     (HOME / "server.json").write_text(json.dumps({"port": st.port, "token": st.token}))
@@ -988,17 +1000,28 @@ def serve(port=8765, open_browser=True):
     def ask_to_stop(*a):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, ask_to_stop)  # signing out on Mac and Linux: end running queries first
-    icon = show_tray(st, url, lambda: threading.Thread(target=srv.shutdown, daemon=True).start())
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
+    def bye(done=[]):  # once only, whoever asks first
+        if done:
+            return
+        done.append(True)
         live = [threading.Thread(target=r.kill, daemon=True) for r in st.runs.values() if not r.ended]
         for t in live:  # don't leave queries running on the cluster
             t.start()
         for t in live:
             t.join(5)
+        (HOME / "server.json").unlink(missing_ok=True)
+
+    icon = show_tray(st, url, lambda: threading.Thread(target=srv.shutdown, daemon=True).start(), bye)
+    try:
+        if icon and OS == "mac":  # macOS wants the main thread for the menu
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            icon.run(t.is_alive)
+        else:
+            srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        bye()
         if icon:
             icon.close()
-        (HOME / "server.json").unlink(missing_ok=True)

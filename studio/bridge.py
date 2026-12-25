@@ -32,7 +32,7 @@ def call(tool, args):
     except urllib.error.HTTPError as e:
         return {"error": json.loads(e.read() or b"{}").get("error", str(e))}
     except (OSError, ValueError):
-        return {"error": f"{NAME} isn't running. Ask the user to open it (start.bat), then try again."}
+        return {"error": f"{NAME} isn't running. Ask the user to open it, then try again."}
 
 
 def main():

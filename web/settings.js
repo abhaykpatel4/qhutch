@@ -7,6 +7,7 @@ const PAGES = [['connections', 'Connections', connections], ['editor', 'Editor',
 const FRESH = { name: '', url: '', user: '', auth: 'password', catalog: '', schema: '', timezone: '', source: '', sessionProps: '', caFile: '', verifyTls: true, readOnly: false };
 const REMOTE = ['editor', 'about']; // what makes sense on another device
 const pages = () => app.remote ? PAGES.filter(p => REMOTE.includes(p[0])) : PAGES;
+const KEPT = { windows: 'Encrypted for your Windows user on this computer.', keychain: 'Encrypted, with the key in your Mac Keychain.', file: 'Kept in your home folder, readable only by your user. It is not encrypted.' };
 let dlg = null, page = 'connections', body, nav;
 
 export function openSettings(p) {
@@ -49,7 +50,7 @@ function connections() {
   const out = h('p', { role: 'status', style: 'white-space:pre-wrap' });
   const pw = h('div', { style: 'display:contents' });
   const auth = pick([['password', 'User ID and password'], ['browser', 'Google / company sign-in in the browser'], ['jwt', 'Access token'], ['none', 'None']], p.auth || 'password', () => secrets());
-  const secrets = () => pw.replaceChildren(...(['password', 'jwt'].includes(auth.value) ? field(auth.value === 'jwt' ? 'Token' : 'Password', secret, app.os === 'windows' ? 'Encrypted for your Windows user on this computer.' : 'Kept in your home folder, readable only by your user. It is not encrypted.')
+  const secrets = () => pw.replaceChildren(...(['password', 'jwt'].includes(auth.value) ? field(auth.value === 'jwt' ? 'Token' : 'Password', secret, KEPT[app.secrets])
     : auth.value === 'browser' ? [h('span'), h('div', { class: 'soft' }, p.signedIn ? h('span', {}, 'Signed in. ', h('button', { class: 'link', type: 'button', onclick: async () => { await api('profile/signout', { id: p.id }); await app.reload(); draw(); } }, 'Sign out')) : 'Trino opens a sign-in page the first time you connect. Leave User ID empty unless told otherwise.')] : []));
   secrets();
   const save = async (e, test) => {
@@ -227,7 +228,7 @@ function otherAi(p) {
     p.local ? h('p', {}, `${p.name} runs on this computer, so your questions stay here. Install and start it, load a model, then press Connect.`) : null,
     p.id === 'custom' ? h('p', {}, "For any service that uses OpenAI's chat format, such as a company AI gateway, Azure OpenAI or vLLM. The address usually ends in /v1.") : null,
     h('div', { class: 'f' }, p.id === 'custom' || p.local ? field('Address', url) : null,
-      p.key === 'no' ? null : field(p.signin ? 'Or an API key' : 'API key', key, h('span', {}, p.keys ? [h('a', { href: p.keys, target: '_blank', rel: 'noreferrer' }, 'Get a key'), '. '] : null, app.os === 'windows' ? 'Encrypted for your Windows user on this computer.' : 'Kept in your home folder, readable only by your user. It is not encrypted.')),
+      p.key === 'no' ? null : field(p.signin ? 'Or an API key' : 'API key', key, h('span', {}, p.keys ? [h('a', { href: p.keys, target: '_blank', rel: 'noreferrer' }, 'Get a key'), '. '] : null, KEPT[app.secrets])),
       h('span'), h('div', { class: 'row' }, act(p.key === 'no' ? 'Connect' : 'Save and connect', 'Connecting…', save, p.signin ? 'plain' : 'primary'), p.hasKey ? act('Forget the key', 'Removing…', async () => { await aiSet({ id: p.id, key: '' }); draw(); }) : null),
       field('Model', h('div', {}, model, names), p.id === 'openrouter' ? 'For example one whose name starts with openai/, google/ or anthropic/.' : null),
       h('span'), h('div', {}, act('Test connection', 'Asking…', test)),
@@ -278,6 +279,7 @@ function start() {
     app.shortcuts ? [h('h3', {}, 'Icons'), ...[['startMenu', 'In the Start menu', `Then press the Windows key and type ${APP}.`], ['desktop', 'On the desktop']].map(([kind, label, hint]) =>
       h('p', { style: 'margin:6px 0' }, check(label, app.shortcuts[kind], async on => { try { app.shortcuts = await api('shortcut', { kind, on }); toast(on ? 'Icon added' : 'Icon removed'); } catch (e) { toast(e.message, true); } draw(); }, hint))),
       h('p', { class: 'soft' }, `While ${APP} runs, its icon is also by the clock, perhaps behind the small arrow. Right-click it for the network address or to quit.`)] : null,
+    app.os === 'mac' ? h('p', { class: 'soft' }, `While ${APP} runs, its icon is in the menu bar at the top of the screen. Click it for the network address or to quit.`) : null,
     h('h3', {}, 'Stop'), h('p', {}, 'Closing the browser tab leaves the app running, so your queries can finish.'),
     h('button', { class: 'plain', onclick: async () => {
       if (!await ask(`Stop ${APP}?`, h('p', {}, running ? 'Running queries will be killed. Your tabs are saved.' : 'Your tabs are saved.'), [['Cancel', null], ['Stop', 'yes', 'primary']])) return;

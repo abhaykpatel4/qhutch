@@ -15,14 +15,14 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       systems: >-
-        [{"os": "windows-latest", "artifact": "app-windows", "app": "dist/QHutch.exe", "file": "dist/QHutch.exe"},
-         {"os": "macos-15-intel", "artifact": "app-mac-intel", "app": "dist/QHutch.app/Contents/MacOS/QHutch", "file": "dist/QHutch-mac-intel.zip"},
-         {"os": "ubuntu-22.04", "artifact": "app-linux", "app": "dist/qhutch", "file": "dist/qhutch-linux-x86_64.tar.gz"}]
+        [{"os": "windows-latest", "artifact": "app-windows", "app": "dist/QHutch.exe", "file": "dist/QHutch-Windows.exe"},
+         {"os": "macos-15-intel", "artifact": "app-mac-intel", "app": "dist/QHutch.app/Contents/MacOS/QHutch", "file": "dist/QHutch-Mac-Intel.zip"},
+         {"os": "ubuntu-22.04", "artifact": "app-linux", "app": "dist/QHutch", "file": "dist/QHutch-Linux.tar.gz"}]
   m-series:
     uses: ./.github/workflows/build.yml
     with:
       systems: >-
-        [{"os": "macos-latest", "artifact": "late-mac-apple-silicon", "app": "dist/QHutch.app/Contents/MacOS/QHutch", "file": "dist/QHutch-mac-apple-silicon.zip"}]
+        [{"os": "macos-latest", "artifact": "late-mac-apple-silicon", "app": "dist/QHutch.app/Contents/MacOS/QHutch", "file": "dist/QHutch-Mac-M-series.zip"}]
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build

@@ -1,5 +1,5 @@
 """What differs between Windows, Mac and Linux when the app starts."""
-import os, ssl, subprocess, sys
+import os, ssl, sys
 
 OS = {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
 FROZEN = bool(getattr(sys, "frozen", False))
@@ -23,13 +23,3 @@ def prepare():
         hit = next((c for c in CERTS if os.path.exists(c)), None)
         if hit:
             os.environ["SSL_CERT_FILE"] = hit
-
-
-def detach(argv):
-    """Mac app only: carry on in a separate process and let the one macOS started end. Otherwise macOS sees
-    the app as already running and does nothing when its icon is opened again."""
-    if OS != "mac" or not FROZEN or {"--background", "--no-browser", "--child"} & set(argv):
-        return False
-    subprocess.Popen([sys.executable, *argv, "--child"], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
-    return True

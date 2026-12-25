@@ -23,14 +23,24 @@ Download the file for your computer from [Releases](../../releases/latest). Ther
 
 | Your computer | File | First start |
 | --- | --- | --- |
-| Windows | `QHutch.exe` | Double-click it. If Windows warns you, choose **More info**, then **Run anyway**. |
-| Mac, M-series chip | `QHutch-mac-apple-silicon.zip` | Unzip, move QHutch to **Applications**, open it and press **Done** on the warning. Then press **Open Anyway** in **System Settings, Privacy & Security**. |
-| Mac, Intel chip | `QHutch-mac-intel.zip` | The same |
-| Linux, x86-64 | `qhutch-linux-x86_64.tar.gz` | `tar -xzf` it, then run `./qhutch`. Needs glibc 2.35 or newer. |
+| Windows | `QHutch-Windows.exe` | Double-click it. If Windows warns you, choose **More info**, then **Run anyway**. |
+| Mac, M-series chip | `QHutch-Mac-M-series.zip` | Unzip, move QHutch to **Applications**, open it and press **Done** on the warning. Then press **Open Anyway** in **System Settings, Privacy & Security**. |
+| Mac, Intel chip | `QHutch-Mac-Intel.zip` | The same |
+| Linux, x86-64 | `QHutch-Linux.tar.gz` | Unpack it, then run `./QHutch`. Needs glibc 2.35 or newer. |
 
-The warnings appear because the apps aren't signed. The Mac app has no Dock icon; it lives in your browser. Open it again to bring the page back.
+Not sure which Mac you have? Open the Apple menu, **About This Mac**: "Chip" means M-series, "Processor" means Intel.
 
-**From source, with Python 3.9 or newer:** on Windows double-click `start.bat`. On Mac or Linux run `python3 app.py`.
+The warnings appear because the apps aren't signed. The Mac app has no Dock icon; its icon is in the menu bar at the top of the screen, with the network address and Quit. Open the app again to bring the page back.
+
+Security software on work computers may block new unsigned apps, above all when you switch on starting at sign-in. If that happens, ask your IT team; don't work around it.
+
+**From source, with Python 3.9 or newer:** open the file for your system.
+
+| Your computer | File |
+| --- | --- |
+| Windows | Double-click `Start QHutch on Windows.bat` |
+| Mac | Double-click `Start QHutch on Mac.command`. The first time, macOS may ask you to allow it in **System Settings, Privacy & Security**. |
+| Linux | Run `Start QHutch on Linux.sh` |
 
 Then add your Trino address under **Settings, Connections**. Sign in with a user ID and password, a token, or your company sign-in if your Trino server offers it.
 
@@ -91,7 +101,7 @@ Where the row goes depends on the tab's first row, which must have a `Query` or 
 
 ## Your data
 
-Connections, passwords, sheet links, history and saved queries are kept in `.qhutch` in your user folder, never in this folder. On Windows, passwords and tokens are encrypted for your Windows user. On Mac and Linux they are only protected by file permissions. The app listens on `127.0.0.1` only, unless you switch on access from other devices.
+Connections, passwords, sheet links, history and saved queries are kept in `.qhutch` in your user folder, never in this folder. On Windows, passwords and tokens are encrypted for your Windows user. On a Mac they are encrypted with a key in your Keychain. On Linux they are only protected by file permissions. The app listens on `127.0.0.1` only, unless you switch on access from other devices.
 
 ## Develop
 

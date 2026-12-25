@@ -401,7 +401,7 @@ async function listen() {
 async function boot() {
   const st = await api('state');
   if (!st.build) return outdated();
-  Object.assign(app, { build: st.build, settings: st.settings, remote: !!st.remote, name: APP, bridge: st.bridge, version: st.version, repo: st.repo, email: st.email, startup: st.startup, shortcuts: st.shortcuts, os: st.os, launcher: st.launcher });
+  Object.assign(app, { build: st.build, settings: st.settings, remote: !!st.remote, name: APP, bridge: st.bridge, version: st.version, repo: st.repo, email: st.email, startup: st.startup, shortcuts: st.shortcuts, os: st.os, launcher: st.launcher, secrets: st.secrets });
   document.body.classList.toggle('remote', app.remote);
   setup(monaco, () => app.settings);
   app.editor = monaco.editor.create($('#editor'), { ...app.editorOptions(), model: null, automaticLayout: true, fixedOverflowWidgets: true, quickSuggestions: { other: true, comments: false, strings: false }, suggest: { showWords: false, preview: false, localityBonus: false }, inlineSuggest: { enabled: true }, ariaLabel: 'SQL editor' });

@@ -5,7 +5,7 @@ Everything lives in ~/.qhutch (override with QHUTCH_HOME), never in the project 
 import base64, json, os, secrets, sqlite3, sys, threading, time
 from pathlib import Path
 
-from .brand import SLUG
+from .brand import NAME, SLUG
 
 _OLD = Path.home() / ".trino-studio"  # the app's first name; people who have it keep using it
 HOME = Path(os.environ.get("QHUTCH_HOME") or (_OLD if (_OLD / "studio.db").exists() else Path.home() / f".{SLUG}"))
@@ -133,12 +133,20 @@ class Store:
                 s.pop(name, None)
             self.put("secrets", s)
 
+    def upgrade_secrets(self):
+        """Mac: encrypt what earlier versions kept unencrypted."""
+        with self.lock:
+            s = self.get("secrets") or {}
+            old = [k for k, v in s.items() if v.startswith("plain:")]
+            if sys.platform == "darwin" and old:
+                self.put("secrets", {**s, **{k: protect(unprotect(s[k])) for k in old}})
+
     def secret_get(self, name):
         v = (self.get("secrets") or {}).get(name)
         try:
             return unprotect(v) if v else None
         except Exception:
-            return None  # e.g. the file was copied from another Windows account
+            return None  # e.g. the file was copied from another account
 
     def api_token(self):
         t = self.get("api_token")
@@ -169,17 +177,38 @@ def _dpapi(data, decrypt):
         free(ctypes.cast(out.p, ctypes.c_void_p))
 
 
+def _keychain(create):
+    from . import keychain
+    return keychain, keychain.key(NAME, str(HOME), create)
+
+
 def protect(s):
-    """Windows: encrypted for this Windows user (DPAPI). Elsewhere: file permissions only."""
+    """Windows: encrypted for this Windows user (DPAPI). Mac: with a key in the Keychain. Linux: file permissions only."""
     if sys.platform == "win32":
         return "dpapi:" + base64.b64encode(_dpapi(s.encode(), False)).decode()
+    if sys.platform == "darwin":
+        try:
+            m, k = _keychain(True)
+            return "mac:" + base64.b64encode(m.seal(k, s.encode())).decode()
+        except OSError:  # no Keychain, or the person refused: kept as on Linux, and Settings says so
+            pass
     return "plain:" + base64.b64encode(s.encode()).decode()
 
 
 def unprotect(s):
     kind, _, body = s.partition(":")
     raw = base64.b64decode(body)
+    if kind == "mac":
+        m, k = _keychain(False)
+        return m.unseal(k, raw).decode()
     return (_dpapi(raw, True) if kind == "dpapi" else raw).decode()
+
+
+def protection():
+    """How the next secret would be kept: "windows", "keychain" or "file"."""
+    if sys.platform == "win32":
+        return "windows"
+    return "keychain" if sys.platform == "darwin" and protect("x").startswith("mac:") else "file"
 
 
 if sys.platform != "win32":

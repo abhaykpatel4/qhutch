@@ -14,10 +14,8 @@ def main(argv):
     if "--mcp" in argv:
         from studio.bridge import main as bridge
         return bridge()
-    if system.detach(argv):
-        return
     from studio.store import HOME
-    if sys.stdout is None or sys.stderr is None or "--child" in argv:  # no console: the .exe, the Mac app, or pythonw
+    if sys.stdout is None or sys.stderr is None or system.OS == "mac" and system.FROZEN:  # no console: the .exe, the Mac app, or pythonw
         log = HOME / "app.log"
         big = log.exists() and log.stat().st_size > 1_000_000
         sys.stdout = sys.stderr = open(log, "w" if big else "a", encoding="utf-8", buffering=1)

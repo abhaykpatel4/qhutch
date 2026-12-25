@@ -108,7 +108,7 @@ try:
     assert s["state"] == "finished", s
     kinds = {e["kind"]: e["data"] for e in api("events", {"after": seq})["events"]}
     assert kinds["login"]["url"] == "https://login.invalid/start" and kinds["login_done"]["ok"], kinds
-    assert b"good" not in Path(home, "studio.db").read_bytes() or sys.platform != "win32"  # the token is stored encrypted
+    assert b"good" not in Path(home, "studio.db").read_bytes() or sys.platform == "linux"  # the token is stored encrypted
     # password must never travel over plain http
     api("profile/save", {"profile": {"url": f"http://127.0.0.1:{MOCK}", "user": "me", "auth": "password"}, "secret": "x"})
     assert "https" in run("SELECT 1")["error"]["message"]
