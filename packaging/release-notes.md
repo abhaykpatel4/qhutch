@@ -30,3 +30,5 @@ What changed:
 - Parquet downloads now work in the packaged app
 - QHutch can start by itself when you sign in, now on all three systems (Settings, Start and stop)
 - On Mac and Linux, saved passwords are readable only by your user but **not encrypted**. On Windows they are encrypted.
+
+Still new: adding to Google Sheets and the AI services other than Claude Code have been tested against stand-ins, not with every real account. Try the sheet on a copy first.
