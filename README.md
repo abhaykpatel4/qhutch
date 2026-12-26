@@ -32,7 +32,7 @@ Not sure which Mac you have? Open the Apple menu, **About This Mac**: "Chip" mea
 
 The warnings appear because the apps aren't signed. The Mac app has no Dock icon; its icon is in the menu bar at the top of the screen, with the network address and Quit. Open the app again to bring the page back.
 
-Security software on work computers may block new unsigned apps, above all when you switch on starting at sign-in. If that happens, ask your IT team; don't work around it.
+Security software may block new unsigned apps, above all when you switch on starting at sign-in.
 
 **From source, with Python 3.9 or newer:** open the file for your system.
 

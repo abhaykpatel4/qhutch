@@ -38,6 +38,4 @@ What changed since 0.2.0:
 - QHutch can start by itself when you sign in, on all three systems (Settings, Start and stop)
 - On Linux, saved passwords are readable only by your user but **not encrypted**
 
-The Mac and Linux versions are tested automatically on GitHub's computers. Nobody has used them day to day yet, so please report problems. Security software on work computers may block new unsigned apps, above all when you switch on starting at sign-in; ask your IT team if that happens.
-
 Adding to a Trino table, adding to Google Sheets and the AI services other than Claude Code have been tested against stand-ins, not with every real account or server.
