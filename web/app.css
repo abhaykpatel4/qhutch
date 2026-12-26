@@ -23,6 +23,8 @@
   --brand:#8fd18a; --brand-ink:#0d1a10; --run:#f0c14b; --ok:#8fd18a; --bad:#ff9f8e; --bad-bg:#40261f; --sel:#2f5a3d;
   --shadow:0 12px 40px rgba(0,0,0,.5); color-scheme:dark;
 }
+/* The editor's own menu asks for these, and only VS Code sets them. Without them it has no background at all. */
+:root{--modern-ui-solid-menu-background:var(--raise);--modern-ui-glass-menu-background:var(--raise);--vscode-cornerRadius-large:7px;--vscode-shadow-lg:var(--shadow)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
@@ -262,3 +264,8 @@ body:has(#offline) #app{height:calc(100% - 42px)}
 .duo{display:flex}.duo button:first-child{border-radius:5px 0 0 5px}.duo button:last-child{border-radius:0 5px 5px 0;border-left:0;padding:4px 8px}
 #side .node.table:has(small)>.acts{top:auto;bottom:1px}
 #side .acts .act{line-height:1.35}
+
+/* The editor's right-click menu: solid, above the results, without the see-through glass it uses inside VS Code */
+.context-view.monaco-menu-container,.context-view.monaco-menu-container.monaco-submenu{background:var(--raise)!important;color:var(--ink);border:1px solid var(--line)!important;border-radius:7px;box-shadow:var(--shadow)!important}
+.context-view.monaco-menu-container::before{display:none!important}
+.context-view.monaco-menu-container>.monaco-scrollable-element{box-shadow:none!important;animation:none!important}

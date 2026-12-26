@@ -14,6 +14,7 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 | Download: CSV, TSV, Excel, JSON lines, Parquet | `studio/export.py` | CSV and Excel tested through the API. Parquet read back with Arrow, DuckDB and Polars. |
 | HTTP server and API | `studio/server.py` | Main routes tested. |
 | SQL formatter in house style | `studio/formatter.py` | Works from the Format button. Returns the original if anything but spacing or case would change. |
+| Adding queries to a Trino table | `studio/table.py`, `web/table.js` | Set up once, then one click. Tested against a stand-in Trino, not yet on a real server. |
 | Suggestions from past SQL | `studio/suggest.py` | Joins and next lines work in the editor. Tried on the real query sheet: about 2,600 statements indexed in 2 s. |
 | Google Sheets and file import | `studio/sheets.py` | Google sign-in and live sync work on a real sheet. |
 | Adding queries to a sheet | `studio/push.py`, `web/push.js` | Set up once, then one click. Columns are matched by name. Tested against a sheet in memory. |
@@ -57,7 +58,8 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 - Never write a password, token or user ID into code, logs, tests or this file. Secrets go through `Store.secret_set`.
 - The main server listens on 127.0.0.1 only. Keep the host check and the `X-Studio-Token` check.
 - Access from other devices (`studio/lan.py`) is off by default, private addresses only, behind the access code. Other devices may use only the calls in `ALLOWED`; a new API call is closed to them unless added there. Never give them connections, secrets, paths, Claude, network or start-up settings. Run `python tests/test_lan.py` after any change to the server.
-- The Google Sheet is an archive: add rows only, on the user's click, never update or delete.
+- The Google Sheet and the Trino table are archives: add rows only, on the user's click, never update or delete. Create a table only after the user has seen the statement.
+- Never send a statement twice by itself (`Http.request` in `studio/trino.py`): a query over a kept connection is repeated only when it can't have reached the server. `tests/test_connection.py` covers it.
 - No AI ever runs a query without approval in the app, and every edit is a diff.
 - Keys for other AIs go through `Store.secret_set` and only to the address they were saved for. Result rows are off for each of them until the user switches them on. Don't use the sign-in of another vendor's program (Google forbids it for Gemini CLI).
 - Claude never runs a query without approval in the app. `claudeReadsRows` is on by default (first 50 rows) and must have a visible switch.
@@ -70,6 +72,6 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 ## Commands
 
 - Start: the `Start QHutch on …` file for the system, or `python app.py`
-- Test: `python tests/test_smoke.py`, `python tests/test_push.py`, `python tests/test_ai.py`, `node tests/test_lint.mjs`, `python tests/test_startup.py`, `python tests/test_tray.py`, `python tests/test_lan.py`, `python tests/test_parquet.py`, `python tests/test_pivot.py`, `python tests/test_private.py`
+- Test: `python tests/test_smoke.py`, `python tests/test_connection.py`, `python tests/test_push.py`, `python tests/test_ai.py`, `node tests/test_lint.mjs`, `python tests/test_startup.py`, `python tests/test_tray.py`, `python tests/test_lan.py`, `python tests/test_parquet.py`, `python tests/test_pivot.py`, `python tests/test_private.py`
 - Build the app: `packaging\build.bat`, or `packaging/build.sh` on Mac and Linux
 - User data: `~/.qhutch`, or `~/.trino-studio` for anyone who used the app under its first name

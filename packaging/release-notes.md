@@ -1,4 +1,4 @@
-A local SQL workbench for Trino. It runs on your own computer and opens in your browser. **New in 0.3.1:** a better Mac version, and file names that say what they are for.
+A local SQL workbench for Trino. It runs on your own computer and opens in your browser. **New in 0.4.6:** save queries to a Trino table with one click, a fix for the first query failing after a break, and a better Mac version.
 
 | Your computer | Download |
 | --- | --- |
@@ -17,8 +17,12 @@ There is nothing else to install. The apps aren't signed, so Windows and Mac ask
 
 GitHub built these files from this source. `SHA256SUMS.txt` lets you check a download.
 
-What changed:
+What changed since 0.3.0:
 
+- Fixed: the first query after a break could fail with "Couldn't reach …", and work the second time. A query is still never sent twice
+- Fixed: the editor's right-click menu had no background
+- Saved queries can be added to a Trino table in your own schema, next to or instead of a Google Sheet. Set it up once in Settings, My queries
+- Settings: "Query base" and "Google Sheet" are now one page, **My queries**
 - Mac: saved passwords and keys are now encrypted, with the key in your Keychain. After an update, macOS may ask once whether QHutch may use it; choose **Always Allow**
 - Mac: an icon in the menu bar shows that QHutch is running, with the network address and Quit
 - Clearer file names for each system, for these downloads and for starting from source
@@ -26,4 +30,4 @@ What changed:
 
 The Mac and Linux versions are tested automatically on GitHub's computers. Nobody has used them day to day yet, so please report problems. Security software on work computers may block new unsigned apps, above all when you switch on starting at sign-in; ask your IT team if that happens.
 
-Adding to Google Sheets and the AI services other than Claude Code have been tested against stand-ins, not with every real account.
+Adding to a Trino table, adding to Google Sheets and the AI services other than Claude Code have been tested against stand-ins, not with every real account or server.

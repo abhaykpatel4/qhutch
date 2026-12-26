@@ -5,7 +5,7 @@ Words in the SQL pick the behaviour: boom fails, slow takes about 10 s, big retu
 import itertools, json, re, sys, time, socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-SEEN, QUERIES, KILLED, IDS = {}, {}, set(), itertools.count(1)
+SEEN, QUERIES, KILLED, IDS, MADE = {}, {}, set(), itertools.count(1), {}
 COLS = [{"name": "id", "type": "bigint"}, {"name": "email", "type": "varchar"}, {"name": "amt", "type": "decimal(10,2)"}]
 LISTS = {
     "show catalogs": ["hive", "system"],
@@ -42,6 +42,18 @@ class H(BaseHTTPRequestHandler):
                        "cpuTimeMillis": n * 120, "peakMemoryBytes": 5 << 20, "rootStage": {"stageId": "0", "state": "RUNNING", "nodes": 1, "totalSplits": pages, "completedSplits": n, "subStages": []}}}
         lookup = next((v for k, v in LISTS.items() if low.startswith(k)), None)
         if lookup: return {**d, "columns": text_cols("name"), "data": [[x] for x in lookup]}
+        t = re.match(r'(describe|create table|insert into) ("\w+"\."\w+"\."(?:mine|full|narrow)")', low)
+        if t:  # tables that start out missing, except "narrow"
+            name, err = t[2], lambda m, n: {**d, "error": {"message": m, "errorName": n}}
+            if n == 0 and t[1] == "create table":
+                MADE[name] = [[c, ty] for c, ty in re.findall(r'"(\w+)" (\w+)', sql[sql.index("("):])]
+            if '"narrow"' in name:
+                MADE[name] = [["n", "bigint"], ["sql_text", "varchar(20)"], ["created_at", "timestamp(3)"]]
+            if name not in MADE: return err("line 1:1: Table 'x' does not exist", "TABLE_NOT_FOUND")
+            if t[1] == "describe": return {**d, "columns": text_cols("Column", "Type", "Extra", "Comment"), "data": [[c, ty, "", ""] for c, ty in MADE[name]] if n == 0 else []}
+            if "no space left" in low: return err("No space left", "GENERIC_INTERNAL_ERROR")
+            if n == 0: SEEN.setdefault("did", []).append(sql)
+            return {**d, "updateType": t[1].upper(), "updateCount": 1}
         if low.startswith("describe"): return {**d, "columns": text_cols("Column", "Type", "Extra", "Comment"), "data": DESCRIBE}
         if low.startswith("show functions"): return {**d, "columns": text_cols("Function", "Return", "Args", "Type", "Det", "Desc"), "data": FUNCTIONS}
         if "version()" in low: return {**d, "columns": text_cols("v", "u"), "data": [["475", "me"]]}
@@ -91,7 +103,7 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/token":  # the person takes a moment to sign in
             SEEN["polls"] += 1
             return self.send({"token": "good"} if SEEN["polls"] > 4 else {"nextUri": f"http://{self.headers['Host']}/token"})
-        self.send({**SEEN["headers"], "rejected": SEEN.get("rejected", 0), "killed": sorted(KILLED)} if self.path == "/seen" else self.page(*(lambda p: (p[-2], int(p[-1])))(self.path.split("/"))))
+        self.send({**SEEN["headers"], "rejected": SEEN.get("rejected", 0), "killed": sorted(KILLED), "did": SEEN.get("did", [])} if self.path == "/seen" else self.page(*(lambda p: (p[-2], int(p[-1])))(self.path.split("/"))))
 
     def do_DELETE(self):
         KILLED.add(self.path.split("/")[-2])

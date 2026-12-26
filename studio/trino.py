@@ -1,5 +1,5 @@
 """Trino client over the plain HTTP protocol. Standard library only."""
-import base64, gzip, http.client, json, os, re, socket, ssl, threading, time, urllib.request
+import base64, gzip, http.client, json, os, re, select, socket, ssl, threading, time, urllib.request
 from array import array
 from urllib.parse import quote, unquote, urlsplit
 
@@ -54,22 +54,42 @@ class Http:
             return http.client.HTTPSConnection(host, port, timeout=timeout, context=self.ctx)
         return http.client.HTTPConnection(host, port, timeout=timeout)
 
+    @staticmethod
+    def _fresh(conn, since, method):
+        """Whether a kept connection can be used again. Firewalls, VPNs and security software cut quiet ones without a
+        word, so anything that must not be sent twice only ever goes over one used in the last few seconds."""
+        if not conn.sock or time.time() - since > (50 if method == "GET" else 3):
+            return False
+        try:
+            return not select.select([conn.sock], [], [], 0)[0]  # something to read before asking means it was closed
+        except (OSError, ValueError):
+            return False
+
     def request(self, method, url, headers=None, body=None, timeout=90):
         u = urlsplit(url)
         port = u.port or (443 if u.scheme == "https" else 80)
         key = (u.scheme, u.hostname, port)
         path = (u.path or "/") + ("?" + u.query if u.query else "")
         headers = {"Accept-Encoding": "gzip", **(headers or {})}
-        for attempt in (0, 1):
-            with self.lock:
-                pool = self.idle.setdefault(key, [])
-                conn, reused = (pool.pop(), True) if pool and attempt == 0 else (None, False)
+        conn = None
+        with self.lock:
+            pool = self.idle.setdefault(key, [])
+            while pool and not conn:
+                c, since = pool.pop()
+                if self._fresh(c, since, method):
+                    conn = c
+                else:
+                    c.close()
+        reused = conn is not None
+        while True:
+            sent = False
             try:
                 conn = conn or self._connect(*key, timeout)
                 conn.timeout = timeout
                 if conn.sock:
                     conn.sock.settimeout(timeout)
                 conn.request(method, url if getattr(conn, "via_proxy", False) else path, body=body, headers=headers)
+                sent = True
                 r = conn.getresponse()
                 data = r.read()
                 if r.headers.get("Content-Encoding") == "gzip":
@@ -78,17 +98,18 @@ class Http:
                     conn.close()
                 else:
                     with self.lock:
-                        pool.append(conn)
+                        pool.append((conn, time.time()))
                 return r.status, r.headers, data
-            except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError):
-                conn.close()
-                # Only a stale kept-alive socket is safe to retry blindly.
-                if not reused:
-                    raise
-            except Exception:
+            except Exception as e:
                 if conn:
                     conn.close()
-                raise
+                conn = None
+                # A kept connection may have died just now. Ask once more over a new one, unless the server may already
+                # have the whole request and doing it twice would matter: a query must never start twice.
+                gone = isinstance(e, (ConnectionError, http.client.RemoteDisconnected, ssl.SSLEOFError, ssl.SSLZeroReturnError))
+                if not (reused and gone and (method in ("GET", "DELETE") or not sent)):
+                    raise
+                reused = False
 
 
 def explain_network(e, url):

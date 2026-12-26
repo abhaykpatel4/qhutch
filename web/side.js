@@ -130,23 +130,24 @@ async function saved(find, me) {
   const grouped = items.some(s => s.project);
   let last = null;
   fill(hit.flatMap(s => {
-    const p = s.project || 'No project', top = grouped && p !== last ? [head(p)] : [], sent = s.pushed ? JSON.parse(s.pushed) : null;
+    const p = s.project || 'No project', top = grouped && p !== last ? [head(p)] : [], sent = s.pushed ? JSON.parse(s.pushed) : null, stored = s.tabled ? JSON.parse(s.tabled) : null;
     last = p;
     return [...top, h('div', { class: 'item', title: [s.requester && `Requested by ${s.requester}`, s.notes].filter(Boolean).join('\n') || 'Open in a tab', ...press(() => app.openTab({ title: s.title, sql: s.sql, savedId: s.id })) },
       h('b', {}, s.title), h('pre', {}, peek(s.sql)),
-      h('div', { class: 'meta' }, h('span', {}, when(s.ts)), sent ? h('a', { href: sent.link, target: '_blank', rel: 'noreferrer', style: 'color:var(--ok)', title: `Added on ${when(sent.ts)}`, onclick: e => e.stopPropagation() }, `In ${sent.tab}`) : null, h('span', { class: 'grow' }),
-        h('button', { class: 'link', title: 'Add as a new row in your Google Sheet', onclick: e => { e.stopPropagation(); app.pushSaved(s.id); } }, 'Add to sheet'),
-        h('button', { class: 'link', 'aria-label': `More for ${s.title}`, onclick: e => { e.stopPropagation(); menu(e.currentTarget, [['Edit details…', () => details(s)], ['Delete', () => remove(s)]]); } }, 'More')))];
+      h('div', { class: 'meta' }, h('span', {}, when(s.ts)), sent ? h('a', { href: sent.link, target: '_blank', rel: 'noreferrer', style: 'color:var(--ok)', title: `Added on ${when(sent.ts)}`, onclick: e => e.stopPropagation() }, `In ${sent.tab}`) : null,
+        stored ? h('span', { class: 'ok', title: `Added to ${stored.table} on ${when(stored.ts)}` }, 'In table') : null, h('span', { class: 'grow' }),
+        app.places().map(p => h('button', { class: 'link', title: `Add as a new row in your ${p.name}`, onclick: e => { e.stopPropagation(); p.add(s.id); } }, p.label)),
+        h('button', { class: 'link', 'aria-label': `More for ${s.title}`, onclick: e => { e.stopPropagation(); menu(e.currentTarget, [['Add to Google Sheet', () => app.pushSaved(s.id)], ['Add to Trino table', () => app.pushTable([s.id])], ['Edit details…', () => details(s)], ['Delete', () => remove(s)]]); } }, 'More')))];
   }));
 }
 async function details(s) {
   const i = Object.fromEntries(['title', 'project', 'requester', 'notes'].map(k => [k, h('input', { value: s[k] || '', 'aria-label': k })]));
-  const v = await ask('Edit details', h('div', {}, h('div', { class: 'f', style: 'grid-template-columns:110px minmax(0,1fr)' }, h('label', {}, 'Name'), i.title, h('label', {}, 'Project'), i.project, h('label', {}, 'Requested by'), i.requester, h('label', {}, 'Notes'), i.notes), h('p', { class: 'soft' }, 'Rows already in your Google Sheet stay as they are.')), [['Cancel', null], ['Save', () => Object.fromEntries(Object.entries(i).map(([k, x]) => [k, x.value.trim()])), 'primary']]);
+  const v = await ask('Edit details', h('div', {}, h('div', { class: 'f', style: 'grid-template-columns:110px minmax(0,1fr)' }, h('label', {}, 'Name'), i.title, h('label', {}, 'Project'), i.project, h('label', {}, 'Requested by'), i.requester, h('label', {}, 'Notes'), i.notes), h('p', { class: 'soft' }, 'Rows already in your Google Sheet or Trino table stay as they are.')), [['Cancel', null], ['Save', () => Object.fromEntries(Object.entries(i).map(([k, x]) => [k, x.value.trim()])), 'primary']]);
   if (!v) return;
   try { await api('saved/put', { id: s.id, sql: s.sql, ...v, title: v.title || s.title }); show(); } catch (e) { toast(e.message, true); }
 }
 async function remove(s) {
-  if (!await ask('Delete this saved query?', h('p', {}, `"${s.title}" will be removed from the app. Open tabs keep their copy, and rows in your Google Sheet stay.`), [['Cancel', null], ['Delete', 'yes', 'primary']])) return;
+  if (!await ask('Delete this saved query?', h('p', {}, `"${s.title}" will be removed from the app. Open tabs keep their copy, and rows in your Google Sheet and Trino table stay.`), [['Cancel', null], ['Delete', 'yes', 'primary']])) return;
   try { await api('saved/delete', { id: s.id }); } catch (e) { return toast(e.message, true); }
   app.tabs.forEach(t => { if (t.savedId === s.id) t.savedId = null; });
   show();
@@ -154,7 +155,7 @@ async function remove(s) {
 async function base(find, me) {
   const { items, total } = await api('base/search', { q: find });
   if (me !== turn) return;
-  if (!items.length) return empty(total ? 'No query matches.' : 'Add a Google Sheet or a file of past queries to search them and get suggestions from them.', total ? null : ['Add queries', () => app.openSettings('base')]);
+  if (!items.length) return empty(total ? 'No query matches.' : 'Add a Google Sheet or a file of past queries to search them and get suggestions from them.', total ? null : ['Add queries', () => app.openSettings('queries')]);
   const src = Object.fromEntries(app.settings.sources.map(s => [s.id, s.name]));
   fill(head(find ? items.length === 1 ? '1 match' : `${items.length}${items.length === 80 ? '+' : ''} matches` : `${num(total)} queries`), items.map(d => h('div', { class: 'item', title: 'Open in a new tab', ...press(() => app.openTab({ title: d.title.slice(0, 40) || 'From queries', sql: d.sql })), oncontextmenu: e => { e.preventDefault(); menu(e.currentTarget, [['Copy SQL', () => copy(d.sql)], ['Insert at cursor', () => app.insert(d.sql)]]); } },
     d.title ? h('b', {}, d.title) : null, h('pre', {}, peek(d.sql)), h('div', { class: 'meta' }, src[d.source] || { history: 'History', saved: 'Saved' }[d.source] || d.source))));

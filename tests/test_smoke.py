@@ -78,6 +78,45 @@ try:
     for u in ("/../studio/store.py", "/%2e%2e/app.py", "/nothing"):
         try: get(u); raise SystemExit("served " + u)
         except urllib.error.HTTPError as e: assert e.code == 404
+    # saving queries to a Trino table: look, create after showing the statement, set up once, then add
+    def fails(name, body):
+        try: api(name, body)
+        except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
+        raise SystemExit("should fail: " + name)
+    did = lambda: json.loads(op.open(f"http://127.0.0.1:{MOCK}/seen").read())["did"]
+    T = 'hive.me."mine"'
+    look = api("table/look", {"table": T})
+    assert look["columns"] is None and look["create"].startswith('CREATE TABLE "hive"."me"."mine" (\n  "saved_on" date,'), look
+    assert fails("table/create", {"table": T, "sql": "DROP TABLE x"})[0] == 400 and not did()
+    cols = api("table/create", {"table": T, "sql": look["create"]})["columns"]
+    assert [c["guess"] for c in cols] == ["date", "title", "project", "requester", "notes", "sql"] and did() == [look["create"]], cols
+    F = [{"name": c["name"], "from": c["guess"]} for c in cols]
+    assert "gets the SQL" in fails("table/setup", {"table": T, "fields": F[:-1]})[1]["error"]
+    api("table/setup", {"table": T, "fields": F})
+    tricky = "select 'it''s' -- ünï ✓; drop table x\n  from t"
+    one = api("saved/put", {"title": "O'Brien", "sql": tricky, "requester": "Sam"})["id"]; two = api("saved/put", {"title": "Two", "sql": "select 2"})["id"]
+    assert api("table/push", {"ids": [one]})["added"] == 1
+    day = time.strftime("%Y-%m-%d")
+    want = ('INSERT INTO "hive"."me"."mine" ("saved_on", "title", "project", "requested_by", "notes", "query")\nVALUES\n'
+            f"(DATE '{day}', 'O''Brien', NULL, 'Sam', NULL, 'select ''it''''s'' -- ünï ✓; drop table x\n  from t')")
+    assert did()[-1] == want, did()[-1]
+    e = fails("table/push", {"ids": [one]})[1]
+    assert e["code"] == "again" and len(did()) == 2, e
+    assert api("table/push", {"ids": [one, two]})["added"] == 1 and "'Two'" in did()[-1] and "Brien" not in did()[-1]  # only what is new, in one statement
+    assert api("table/push", {"ids": [one], "again": True})["added"] == 1
+    bad = api("saved/put", {"title": "x", "sql": "no space left"})["id"]
+    e = fails("table/push", {"ids": [bad]})[1]
+    assert "did not add it" in e["error"] and not [x for x in api("saved")["items"] if x["id"] == bad][0]["tabled"], e
+    cols = api("table/look", {"table": "hive.me.narrow"})["columns"]
+    assert [c["guess"] for c in cols] == ["", "sql", "date"], cols
+    for t in ("me.mine", "hive.me.a b", "x", ""): assert fails("table/look", {"table": t})[0] == 400, t
+    prof = {"id": api("state")["settings"]["activeProfile"], "url": f"http://127.0.0.1:{MOCK}", "user": "me", "auth": "none", "catalog": "hive"}
+    api("profile/save", {"profile": {**prof, "readOnly": True}})
+    assert "read only" in fails("table/push", {"ids": [two], "again": True})[1]["error"]
+    api("profile/save", {"profile": prof})
+    n = len(did())
+    for i in (one, two, bad): api("saved/delete", {"id": i})
+    assert len(did()) == n == 4, did()  # deleting here never touches the table
     # pivot of a finished result
     rid = api("run", {"tab": "t4", "cap": 0, "statements": [{"sql": "SELECT shop"}]})["runs"]
     while api("run/status", {"ids": rid})["runs"][0]["state"] in ("waiting", "running"):

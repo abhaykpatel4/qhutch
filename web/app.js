@@ -8,6 +8,7 @@ import * as side from './side.js';
 import * as claude from './claude.js';
 import { openSettings, redraw } from './settings.js';
 import { pushSaved, ready as sheetReady } from './push.js';
+import { pushTable, tableReady, short as tableName } from './table.js';
 
 const { monaco } = window;
 const uid = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -77,7 +78,7 @@ function drawTabs() {
     return h('div', { class: 'tab' + (t.id === app.active ? ' on' : ''), role: 'tab', tabIndex: t.id === app.active ? 0 : -1, 'aria-selected': String(t.id === app.active), title: t.title + '\nDouble-click to rename', 'data-id': t.id,
       onmousedown: e => { if (e.button === 1) e.preventDefault(); }, onauxclick: e => { if (e.button === 1) closeTab(t); },
       onclick: e => { t.unseen = false; if (e.detail < 2 && t.id !== app.active) app.activate(t.id); },
-      ondblclick: () => rename(t), oncontextmenu: e => { e.preventDefault(); menu(e.currentTarget, [['Rename', () => rename(t)], ['Duplicate', () => { app.activate(t.id); app.openTab({ title: t.title + ' copy', sql: t.model.getValue() || ' ' }); }], ['Add to Google Sheet', () => { app.activate(t.id); save(true); }], ...(busy(t) ? [['Kill query', () => cancel(t)]] : []), ['Close', () => closeTab(t)], ['Close other tabs', () => app.tabs.filter(x => x !== t).forEach(closeTab)]]); } },
+      ondblclick: () => rename(t), oncontextmenu: e => { e.preventDefault(); menu(e.currentTarget, [['Rename', () => rename(t)], ['Duplicate', () => { app.activate(t.id); app.openTab({ title: t.title + ' copy', sql: t.model.getValue() || ' ' }); }], ['Add to Google Sheet', () => { app.activate(t.id); save('sheet'); }], ['Add to Trino table', () => { app.activate(t.id); save('table'); }], ...(busy(t) ? [['Kill query', () => cancel(t)]] : []), ['Close', () => closeTab(t)], ['Close other tabs', () => app.tabs.filter(x => x !== t).forEach(closeTab)]]); } },
     h('span', { class: 'name' }, t.title), live(r) && results.percent(r) != null ? h('span', { class: 'tp' }, results.percent(r) + '%') : null, h('button', { class: 'x', tabIndex: -1, 'aria-label': `Close ${t.title}`, onclick: e => { e.stopPropagation(); closeTab(t); } }, '×'), bar);
   }), h('button', { class: 'add', title: `New tab (${keyFor('newTab')})`, 'aria-label': 'New tab', onclick: () => app.openTab() }, '+'));
 }
@@ -151,8 +152,10 @@ const checkSoon = debounce(() => {
   monaco.editor.setModelMarkers(m, 'lint', show.map(x => { const a = m.getPositionAt(x.s), b = m.getPositionAt(x.e); return { severity: monaco.MarkerSeverity.Error, message: x.text, startLineNumber: a.lineNumber, startColumn: a.column, endLineNumber: b.lineNumber, endColumn: b.column }; }));
 }, 500);
 
-/** Save dialog for a new query. toSheet also adds it to the Google Sheet. */
-async function save(toSheet) {
+/** Where saved queries can go with one click: what is set up, or the sheet when nothing is. */
+app.places = () => { const all = [[sheetReady(), { name: 'Google Sheet', label: 'Add to sheet', add: id => pushSaved(id) }], [tableReady(), { name: 'Trino table', label: 'Add to table', add: id => pushTable([id]) }]], on = all.filter(x => x[0]); return (on.length ? on : all.slice(0, 1)).map(x => x[1]); };
+/** Save dialog for a new query. to: 'sheet' or 'table' also adds it there. */
+async function save(to) {
   const t = tab(), sql = t.model.getValue();
   if (!sql.trim()) return toast('There is nothing to save yet.');
   let d = { title: t.title };
@@ -162,21 +165,25 @@ async function save(toSheet) {
     const line = (label, value, list) => { const i = h('input', { value, 'aria-label': label, placeholder: label === 'Name' ? '' : 'Optional', list: list ? 'dl-' + label.split(' ')[0] : null, onkeydown: enter }); return [i, h('label', {}, label), h('div', {}, i, list ? h('datalist', { id: 'dl-' + label.split(' ')[0] }, list.map(value => h('option', { value }))) : null)]; };
     const [name, ...a] = line('Name', /^Query \d+$/.test(t.title) ? '' : t.title), [project, ...b] = line('Project', localStorage.project || '', uniq(r.items.map(x => x.project), r.lists.projects || []));
     const [who, ...c] = line('Requested by', '', uniq(r.lists.people || [], r.items.map(x => x.requester))), [notes, ...e] = line('Notes', '');
-    const sheet = h('input', { type: 'checkbox', checked: toSheet === true || (sheetReady() && localStorage.toSheet === '1') });
-    d = await ask('Save query', h('div', { class: 'f', style: 'grid-template-columns:110px minmax(0,1fr)' }, a, b, c, e, h('span'),
-      app.remote && !sheetReady() ? null : h('label', { class: 'check' }, sheet, h('span', {}, sheetReady() ? `Also add to Google Sheet (${app.settings.sheetSetup.tab})` : 'Also add to a Google Sheet'))),
-      [['Cancel', null], ['Save', () => ({ title: name.value.trim() || t.title, project: project.value.trim(), requester: who.value.trim(), notes: notes.value.trim(), sheet: sheet.checked }), 'primary']]);
+    const tick = (id, ready) => h('input', { type: 'checkbox', checked: to === id || (ready && localStorage['to-' + id] === '1') }), sheet = tick('sheet', sheetReady()), table = tick('table', tableReady());
+    const row = (box, ready, on, off) => app.remote && !ready ? null : [h('span'), h('label', { class: 'check' }, box, h('span', {}, ready ? on() : off))];
+    d = await ask('Save query', h('div', { class: 'f', style: 'grid-template-columns:110px minmax(0,1fr)' }, a, b, c, e,
+      row(sheet, sheetReady(), () => `Also add to Google Sheet (${app.settings.sheetSetup.tab})`, 'Also add to a Google Sheet'), row(table, tableReady(), () => `Also add to Trino table (${tableName()})`, 'Also add to a Trino table')),
+      [['Cancel', null], ['Save', () => ({ title: name.value.trim() || t.title, project: project.value.trim(), requester: who.value.trim(), notes: notes.value.trim(), sheet: sheet.checked, table: table.checked }), 'primary']]);
     if (!d) return;
     localStorage.project = d.project;
-    if (toSheet !== true) localStorage.toSheet = d.sheet ? '1' : '';
+    for (const id of ['sheet', 'table']) if (to !== id) localStorage['to-' + id] = d[id] ? '1' : '';
   }
   try {
-    const { sheet, ...rest } = d;
+    const { sheet, table, ...rest } = d;
     t.savedId = (await api('saved/put', { id: t.savedId, sql, ...rest })).id;
     t.title = d.title; drawTabs(); saveTabs(); side.refresh('saved');
     const id = t.savedId;
-    if (sheet || toSheet === true) return pushSaved(id);
-    toast(`Saved ${d.title}`, false, ['Add to sheet', () => pushSaved(id)]);
+    if (sheet || to === 'sheet') await pushSaved(id);
+    if (table || to === 'table') await pushTable([id]);
+    if (sheet || table || to === 'sheet' || to === 'table') return;
+    const place = app.places()[0];
+    toast(`Saved ${d.title}`, false, [place.label, () => place.add(id)]);
   } catch (e) { toast(e.message, true); }
 }
 /** The Fetch box starts at the number from Settings and can differ until the page is reloaded. */
@@ -187,7 +194,7 @@ function fillCaps() {
   box.replaceChildren(...[...CAPS, ...(CAPS.some(c => c[0] === n) ? [] : [[n, n.toLocaleString('en-IN') + ' rows']])].map(([value, label]) => h('option', { value: String(value), selected: value === n }, label)));
 }
 app.capChanged = () => { $('#cap').replaceChildren(); fillCaps(); };
-app.pushSaved = pushSaved;
+app.pushSaved = pushSaved; app.pushTable = pushTable;
 
 // --- running
 app.partCols = () => (app.settings.partitionColumns || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
@@ -368,9 +375,9 @@ const on = {
       await api('ask/answer', { id: d.id, run: id });
     });
   },
-  async sources() { await app.reload(); app.sourcesChanged(); redraw('base'); },
+  async sources() { await app.reload(); app.sourcesChanged(); redraw('queries'); },
   async ai(d) { await app.reload(); redraw('claude'); claude.draw(); toast(d.ok ? 'Signed in to OpenRouter. Now choose a model.' : d.error, !d.ok); },
-  async google(d) { await app.reload(); redraw('base'); toast(d.ok ? 'Signed in with Google' : d.error, !d.ok); },
+  async google(d) { await app.reload(); redraw('queries'); toast(d.ok ? 'Signed in with Google' : d.error, !d.ok); },
 };
 /** The bar across the top while the server can't be reached. */
 function offlineBar(on) {
@@ -397,6 +404,8 @@ async function listen() {
   }
 }
 
+if (localStorage.toSheet != null) { localStorage['to-sheet'] = localStorage.toSheet; localStorage.removeItem('toSheet'); } // its name before 0.4
+
 // --- start
 async function boot() {
   const st = await api('state');
@@ -404,7 +413,7 @@ async function boot() {
   Object.assign(app, { build: st.build, settings: st.settings, remote: !!st.remote, name: APP, bridge: st.bridge, version: st.version, repo: st.repo, email: st.email, startup: st.startup, shortcuts: st.shortcuts, os: st.os, launcher: st.launcher, secrets: st.secrets });
   document.body.classList.toggle('remote', app.remote);
   setup(monaco, () => app.settings);
-  app.editor = monaco.editor.create($('#editor'), { ...app.editorOptions(), model: null, automaticLayout: true, fixedOverflowWidgets: true, quickSuggestions: { other: true, comments: false, strings: false }, suggest: { showWords: false, preview: false, localityBonus: false }, inlineSuggest: { enabled: true }, ariaLabel: 'SQL editor' });
+  app.editor = monaco.editor.create($('#editor'), { ...app.editorOptions(), model: null, automaticLayout: true, fixedOverflowWidgets: true, useShadowDOM: false, quickSuggestions: { other: true, comments: false, strings: false }, suggest: { showWords: false, preview: false, localityBonus: false }, inlineSuggest: { enabled: true }, ariaLabel: 'SQL editor' });
   marks = app.editor.createDecorationsCollection();
   app.editor.onDidChangeCursorPosition(() => { if (app.editor.getModel()) { markStatement(); if (heldBack) checkSoon(); } });
   app.editor.onDidChangeModel(() => checkSoon());

@@ -73,15 +73,23 @@ The side panel can explain, fix and rewrite the open query. Choose the AI under 
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and turn on the **Google Sheets API**.
 2. Create an OAuth client of type **Desktop app**.
-3. Enter its client ID and secret under **Settings, Query base**, and sign in.
+3. Enter its client ID and secret under **Settings, My queries**, and sign in. The same sign-in serves both reading sheets and adding to one.
 
 The app asks to read sheets only. It asks for permission to edit the first time you add a query to a sheet. It always inserts new rows and never overwrites cells.
 
-### Your archive sheet
+## Save queries to your own archive (optional)
 
-Under **Settings, Google Sheet**, choose a sheet, a tab and what goes into each column: today's date, the query's name, project, who asked for it, notes, or a fixed text. You do this once. After that, **Add to sheet** next to a saved query adds it as a new row with one click. If the sheet's columns are renamed later, the app asks you to check the setup again instead of guessing.
+Saved queries can go to a Google Sheet, to a Trino table, or to both. Set each up once under **Settings, My queries**. The archive is yours: changing or deleting a query in the app never touches it.
 
-The sheet is an archive. Changing or deleting a query in the app never touches it.
+### A Trino table
+
+Enter a catalog, a schema you can write to, and a table. If the table doesn't exist, the app shows the `CREATE TABLE` statement and creates it only when you agree. Then choose what goes into each column.
+
+After that, **Add to table** next to a saved query adds one row. **Add all saved queries** on the settings page adds them in a single statement, which suits Hive better than many small ones. If the connection breaks while adding, the app never sends the row again by itself; it tells you to look in the table first.
+
+### A Google Sheet
+
+Choose a sheet, a tab and what goes into each column: today's date, the query's name, project, who asked for it, notes, or a fixed text. You do this once. After that, **Add to sheet** next to a saved query adds it as a new row with one click. If the sheet's columns are renamed later, the app asks you to check the setup again instead of guessing.
 
 Where the row goes depends on the tab's first row, which must have a `Query` or `SQL` column:
 
@@ -109,6 +117,7 @@ Python standard library and plain JavaScript, with no build step. The server rea
 
 ```
 python tests/test_smoke.py     # server, against a stand-in for Trino
+python tests/test_connection.py # connections that died while idle
 python tests/test_ai.py        # other AIs, against a stand-in
 node tests/test_lint.mjs       # the mistake checker (needs Node)
 python tests/test_push.py      # Google Sheets, against a sheet in memory

@@ -24,6 +24,7 @@ jobs:
       - run: python tests/test_parquet.py
       - run: python tests/test_pivot.py
       - run: python tests/test_ai.py
+      - run: python tests/test_connection.py
       - run: node tests/test_lint.mjs
       - run: python tests/test_lan.py --real
       - run: python tests/test_push.py

@@ -131,10 +131,16 @@ export function setup(monaco, prefs) {
       str: [[/''/, 'string'], [/'/, 'string', '@pop'], [/[^']+/, 'string']],
     },
   });
+  // The editor's menus, lists and pop-ups in the colours of each theme: raised surface, text, chosen line, its text, lines
+  const MENU = { 'studio-light': '#ffffff #15232e #cfe6ee #15232e #d3dde5', 'studio-dark': '#223441 #dfe8ee #28566a #ffffff #30444f', 'studio-paper': '#fffaf0 #33291c #f0d9b4 #33291c #dccfb6',
+    'studio-midnight': '#171a21 #f4f6fa #1f3d66 #ffffff #2c313d', 'studio-forest': '#23342a #e3ece4 #2f5a3d #ffffff #33483b' };
+  const menus = name => { const [bg, ink, sel, on, line] = MENU[name].split(' '); return { 'menu.background': bg, 'menu.foreground': ink, 'menu.selectionBackground': sel, 'menu.selectionForeground': on, 'menu.separatorBackground': line, 'menu.border': line,
+    'editorWidget.background': bg, 'editorWidget.foreground': ink, 'editorWidget.border': line, 'editorSuggestWidget.background': bg, 'editorSuggestWidget.foreground': ink, 'editorSuggestWidget.border': line, 'editorSuggestWidget.selectedBackground': sel, 'editorSuggestWidget.selectedForeground': on,
+    'editorHoverWidget.background': bg, 'editorHoverWidget.foreground': ink, 'editorHoverWidget.border': line, 'quickInput.background': bg, 'quickInput.foreground': ink, 'quickInputList.focusBackground': sel, 'quickInputList.focusForeground': on, 'list.hoverBackground': sel }; };
   const theme = (name, base, c, bg) => monaco.editor.defineTheme(name, {
     base, inherit: true,
     rules: Object.entries(c).map(([token, v]) => ({ token, foreground: v.split(' ')[0], fontStyle: v.split(' ')[1] || '' })),
-    colors: bg,
+    colors: { ...menus(name), ...bg },
   });
   theme('studio-light', 'vs', { keyword: '0d5c75 bold', function: '7a3e9d', type: '1f6f5c', string: '9a4a00', number: 'b0246a', comment: '667c8b italic', namespace: '3f5872', column: '15232e', identifier: '15232e', 'identifier.quote': '15232e', operator: '4d6070', 'variable.param': 'b3261e bold' },
     { 'editor.background': '#ffffff', 'editorLineNumber.foreground': '#90a3b1', 'editor.lineHighlightBackground': '#f4f8fa', 'editor.selectionBackground': '#c5e1eb', 'editorGhostText.foreground': '#758997', 'editorCursor.foreground': '#0d5c75' });

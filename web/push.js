@@ -27,7 +27,7 @@ async function access() {
   const s = app.settings;
   if (s.googleSignedIn && s.googleCanWrite) return true;
   if (!s.googleSignedIn) {
-    if (await ask('Connect Google Sheets first', h('p', {}, 'Sign in with Google in Settings, Query base. Then you can add queries to a sheet.'), [['Cancel', null], ['Open settings', 'go', 'primary']])) app.openSettings('base');
+    if (await ask('Connect Google Sheets first', h('p', {}, 'Sign in with Google in Settings, My queries. Then you can add queries to a sheet.'), [['Cancel', null], ['Open settings', 'go', 'primary']])) app.openSettings('queries');
     return false;
   }
   if (await ask('Let the app add rows to your sheets?', h('div', {}, h('p', {}, 'So far it can only read them. Google will ask you to allow editing. The app only ever inserts rows, and only when you ask it to.'),

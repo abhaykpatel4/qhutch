@@ -48,6 +48,7 @@ DEFAULTS = {
     "pushUrl": "",
     "pushTab": "",
     "sheetSetup": {},
+    "tableSetup": {},
     "keys": {},
 }
 
@@ -68,7 +69,7 @@ class Store:
             CREATE INDEX IF NOT EXISTS ix_hist ON history(ts);
             """)
             have = {r["name"] for r in self.db.execute("PRAGMA table_info(saved)")}
-            for c in ("project", "notes", "pushed", "requester"):
+            for c in ("project", "notes", "pushed", "requester", "tabled"):
                 if c not in have:
                     self.db.execute(f"ALTER TABLE saved ADD COLUMN {c} TEXT")
 

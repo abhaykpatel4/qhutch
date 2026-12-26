@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 from datetime import datetime
 
-from . import ai, claude, export, push, sheets, shortcuts, startup
+from . import ai, claude, export, push, sheets, shortcuts, startup, table
 from .pivot import PivotError, pivot
 from .lan import ALLOWED, SETTINGS, Lan, private
 from .brand import EMAIL, NAME, REPO, ROOT, SLUG, TAGLINE, VERSION
@@ -349,7 +349,8 @@ def remote_settings(st):
     keep = SETTINGS | {"activeProfile", "rowCap", "partitionGuard", "partitionColumns", "confirmDestructive", "favouriteSchemas", "keys", "googleCanWrite", "googleSignedIn"}
     return {**{k: v for k, v in s.items() if k in keep}, "sources": [], "claudeReadsRows": False,
             "profiles": [{k: p.get(k) for k in ("id", "name", "catalog", "schema", "readOnly", "color")} for p in s["profiles"]],
-            "sheetSetup": {k: s["sheetSetup"][k] for k in ("tab",) if k in s["sheetSetup"]}}
+            "sheetSetup": {k: s["sheetSetup"][k] for k in ("tab",) if k in s["sheetSetup"]},
+            "tableSetup": {k: s["tableSetup"][k] for k in ("table",) if k in s["tableSetup"]}}
 
 
 class Web:
@@ -493,7 +494,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(404, {"error": "Not found"})
             res = fn(raw) if name == "import" else fn(json.loads(raw or b"{}"))
             self.reply(200, res if res is not None else {})
-        except (UserError, TrinoError, sheets.SourceError, ai.AiError) as e:
+        except (UserError, TrinoError, sheets.SourceError, ai.AiError, table.TableError) as e:
             self.reply(400, {"error": str(e), "login": isinstance(e, LoginNeeded) or bool(getattr(e, "login", False)), "code": getattr(e, "code", None)})
         except (BrokenPipeError, ConnectionError):
             pass
@@ -730,6 +731,62 @@ class Handler(BaseHTTPRequestHandler):
             st.store.x("UPDATE saved SET pushed=? WHERE id=?", (json.dumps({"ts": time.time(), "tab": r["tab"], "link": r["link"], "sha": sha}), b["id"]))
         st.store.put("sheet:lists", {"projects": r.pop("projects"), "people": r.pop("people")})
         return r
+
+    def table_client(self, pid):
+        p = self.st.profile(pid)
+        if p.get("readOnly"):
+            raise UserError(f"{p['name']} is set to read only. Change that in Settings, Connections to add rows.")
+        return self.st.client(p["id"])
+
+    def api_table_look(self, b):
+        """The columns of a table, or the statement that would create it."""
+        cols = table.columns(self.table_client(b.get("profile")), b["table"])
+        return {"columns": cols, "create": table.create_sql(b["table"]) if cols is None else None}
+
+    def api_table_create(self, b):
+        """Only after the person has seen this very statement."""
+        if b.get("sql") != table.create_sql(b["table"]):
+            raise UserError("The table name has changed. Check it again.")
+        c = self.table_client(b.get("profile"))
+        c.rows(b["sql"], interactive=True)
+        return {"columns": table.columns(c, b["table"])}
+
+    def api_table_setup(self, b):
+        st = self.st
+        if not b.get("table"):
+            st.store.save_settings({"tableSetup": {}})
+            return public_settings(st)
+        p = st.profile(b.get("profile"))
+        fields = [{"name": f["name"], "from": f["from"] if f["from"] in table.FROM else "", "text": (f.get("text") or "").strip()} for f in b["fields"]]
+        setup = {"profile": p["id"], "table": b["table"].strip(), "fields": fields}
+        cols = table.columns(self.table_client(p["id"]), b["table"])
+        if cols is None:
+            raise UserError("That table does not exist.")
+        table.check(setup, cols)
+        st.store.save_settings({"tableSetup": setup})
+        return public_settings(st)
+
+    def api_table_push(self, b):
+        """Add saved queries as new rows, all in one statement. The table is an archive: it is never changed from here."""
+        st, setup = self.st, self.st.store.settings()["tableSetup"]
+        if not setup.get("table"):
+            raise table.SetupNeeded("Choose the table first.")
+        with st.push_lock:  # two quick clicks must not add two rows
+            todo, sha = [], lambda x: hashlib.sha256((setup["table"] + "\0" + x["sql"]).encode()).hexdigest()[:16]
+            for i in b["ids"][:500]:
+                x = next(iter(st.store.q("SELECT * FROM saved WHERE id=?", (i,))), None)
+                if not x:
+                    raise UserError("Save the query first.")
+                if x["tabled"] and json.loads(x["tabled"])["sha"] == sha(x) and not b.get("again"):
+                    if len(b["ids"]) == 1:
+                        raise AlreadyAdded(f"This version is already in {setup['table']}.")
+                    continue
+                todo.append(x)
+            if todo:
+                table.add(self.table_client(setup["profile"]), setup, todo)
+                for x in todo:
+                    st.store.x("UPDATE saved SET tabled=? WHERE id=?", (json.dumps({"ts": time.time(), "table": setup["table"], "sha": sha(x)}), x["id"]))
+        return {"added": len(todo), "table": setup["table"]}
 
     def api_source_add(self, b):
         sheets.sheet_id(b["url"])

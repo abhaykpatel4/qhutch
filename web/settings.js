@@ -2,8 +2,9 @@
 import { h, api, toast, ask, num, copy, APP } from './lib.js';
 import { app, ACTIONS, CAPS, THEMES, keyFor, combo, live } from './state.js';
 import { FROM, setupSheet } from './push.js';
+import { FROM as TFROM, setupTable, pushTable } from './table.js';
 
-const PAGES = [['connections', 'Connections', connections], ['editor', 'Editor', editor], ['safety', 'Safety', safety], ['keys', 'Shortcuts', keys], ['base', 'Query base', base], ['sheet', 'Google Sheet', sheet], ['claude', 'AI', aiPage], ['network', 'Network', network], ['start', 'Start and stop', start], ['about', 'About', about]];
+const PAGES = [['connections', 'Connections', connections], ['editor', 'Editor', editor], ['safety', 'Safety', safety], ['keys', 'Shortcuts', keys], ['queries', 'My queries', queries], ['claude', 'AI', aiPage], ['network', 'Network', network], ['start', 'Start and stop', start], ['about', 'About', about]];
 const FRESH = { name: '', url: '', user: '', auth: 'password', catalog: '', schema: '', timezone: '', source: '', sessionProps: '', caFile: '', verifyTls: true, readOnly: false };
 const REMOTE = ['editor', 'about']; // what makes sense on another device
 const pages = () => app.remote ? PAGES.filter(p => REMOTE.includes(p[0])) : PAGES;
@@ -136,7 +137,8 @@ function keys() {
 
 // --- query base
 const ago = ts => ts ? new Date(ts * 1000).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'never';
-function base() {
+/** Past queries, both ways: reading them in, and saving new ones out. */
+function queries() {
   const s = app.settings, took = r => { app.settings = r; app.sourcesChanged(); draw(); };
   const url = h('input', { placeholder: 'https://docs.google.com/spreadsheets/d/…', spellcheck: false }), name = h('input'), tabs = h('input', { placeholder: 'All tabs' }), sql = h('input', { placeholder: 'Find SQL in any column' }), title = h('input', { placeholder: 'Nearest text' });
   const file = h('input', { type: 'file', accept: '.xlsx,.xlsm,.csv,.tsv,.sql,.txt', hidden: true, onchange: async e => {
@@ -145,16 +147,31 @@ function base() {
   } });
   const cid = h('input', { value: s.googleClientId, spellcheck: false }), csec = h('input', { type: 'password', autocomplete: 'new-password', placeholder: s.hasGoogleSecret ? 'Saved. Type to replace it.' : '' });
   const run = (btn, label, f) => busy(btn, label, f).catch(e => toast(e.message, true));
-  return [h('h3', {}, 'Your queries'), h('p', {}, 'Joins, filters and next lines are suggested from these. They are read on this computer, without AI.'),
+  const google = async (b = {}) => { const r = await api('google/start', b); window.open(r.url, '_blank', 'noopener'); };
+  const spare = s.sheetSetup?.url && !s.sources.some(x => x.url === s.sheetSetup.url);
+  return [h('h3', {}, 'Google sign-in'),
+    s.googleSignedIn ? h('div', { class: 'row' }, h('span', { class: 'ok' }, s.googleCanWrite ? 'Signed in. Can read sheets and add rows.' : 'Signed in. Can only read sheets.'), s.googleCanWrite ? null : h('button', { class: 'plain', onclick: e => run(e.currentTarget, 'Opening Google…', () => google({ write: true })) }, 'Allow adding rows'), h('button', { class: 'plain', onclick: async () => took(await api('google/signout')) }, 'Sign out'))
+      : h('details', {}, h('summary', { style: 'cursor:pointer' }, 'Needed for private sheets, and to add queries to a sheet'), h('p', { style: 'margin-top:8px' }, 'It uses a Google client of type "Desktop app" with the Sheets API turned on, which your IT team may have to approve.'),
+        h('div', { class: 'f' }, field('Client ID', cid), field('Client secret', csec)), h('button', { class: 'plain', onclick: e => run(e.currentTarget, 'Opening Google…', () => google({ clientId: cid.value, clientSecret: csec.value })) }, 'Sign in with Google')),
+    h('h3', {}, 'Bring queries in'), h('p', {}, 'Joins, filters and next lines are suggested from your past queries. They are read on this computer, without AI.'),
     s.sources.length ? s.sources.map(x => h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', {}, x.name), x.type === 'gsheet' ? h('button', { class: 'plain', onclick: e => run(e.currentTarget, 'Syncing…', async () => took(await api('source/sync', { id: x.id }))) }, 'Sync now') : null,
       h('button', { class: 'plain', onclick: async e => { const b = e.currentTarget; if (await ask('Remove this source?', h('p', {}, `The queries from "${x.name}" will no longer be suggested. The original stays as it is.`), [['Cancel', null], ['Remove', 'yes', 'primary']])) run(b, 'Removing…', async () => took(await api('source/delete', { id: x.id }))); } }, 'Remove')),
     h('div', { class: x.error ? 'bad' : 'soft' }, x.error || `${num(x.count || 0)} queries, updated ${ago(x.synced)}`))) : h('p', { class: 'soft' }, 'Nothing added yet.'),
-    h('h3', {}, 'Import a file'), h('p', {}, 'Excel, CSV or .sql. Importing the same file name again replaces it.'), file, h('button', { class: 'plain', onclick: () => file.click() }, 'Choose file'),
-    h('h3', {}, 'Add a Google Sheet'), h('div', { class: 'f' }, field('Link', url), field('Name', name), field('Tabs', tabs, 'Separated by commas.'), field('SQL column', sql, 'Leave empty when queries spill into neighbouring columns.'), field('Title column', title)),
-    h('button', { class: 'primary', onclick: e => run(e.currentTarget, 'Reading the sheet…', async () => took(await api('source/add', { url: url.value, name: name.value.trim(), tabs: tabs.value.trim(), sqlCol: sql.value.trim(), titleCol: title.value.trim() }))) }, 'Add sheet'),
-    h('h3', {}, 'Google sign-in'), h('p', {}, 'Needed for private sheets, and to add queries to a sheet. It uses a Google client of type "Desktop app" with the Sheets API turned on, which your IT team may have to approve.'),
-    s.googleSignedIn ? h('div', { class: 'row' }, h('span', { class: 'ok' }, s.googleCanWrite ? 'Signed in. Can read sheets and add rows.' : 'Signed in. Can only read sheets.'), s.googleCanWrite ? null : h('button', { class: 'plain', onclick: e => run(e.currentTarget, 'Opening Google…', async () => { const r = await api('google/start', { write: true }); window.open(r.url, '_blank', 'noopener'); }) }, 'Allow adding rows'), h('button', { class: 'plain', onclick: async () => took(await api('google/signout')) }, 'Sign out'))
-      : [h('div', { class: 'f' }, field('Client ID', cid), field('Client secret', csec)), h('button', { class: 'plain', onclick: e => run(e.currentTarget, 'Opening Google…', async () => { const r = await api('google/start', { clientId: cid.value, clientSecret: csec.value }); window.open(r.url, '_blank', 'noopener'); }) }, 'Sign in with Google')]].flat();
+    spare ? h('p', { class: 'note' }, 'The sheet you save to is not read for suggestions yet.', h('button', { class: 'link', onclick: e => run(e.currentTarget, 'Reading the sheet…', async () => took(await api('source/add', { url: s.sheetSetup.url, name: '', tabs: '', sqlCol: '', titleCol: '' }))) }, 'Read it too')) : null,
+    file, h('div', { class: 'row' }, h('button', { class: 'plain', onclick: () => file.click() }, 'Import a file'), h('small', { class: 'soft' }, 'Excel, CSV or .sql. The same file name again replaces it.')),
+    h('details', { open: !s.sources.length, style: 'margin-top:10px' }, h('summary', { style: 'cursor:pointer' }, 'Add a Google Sheet'), h('div', { class: 'f' }, field('Link', url), field('Name', name), field('Tabs', tabs, 'Separated by commas.'), field('SQL column', sql, 'Leave empty when queries spill into neighbouring columns.'), field('Title column', title)),
+      h('button', { class: 'primary', onclick: e => run(e.currentTarget, 'Reading the sheet…', async () => took(await api('source/add', { url: url.value, name: name.value.trim(), tabs: tabs.value.trim(), sqlCol: sql.value.trim(), titleCol: title.value.trim() }))) }, 'Add sheet')),
+    h('h3', {}, 'Save queries out'), h('p', {}, 'Saved queries can be added to your own archive with one click, each time as a new row. Changing or deleting a query here never touches the archive. You can use both.'),
+    archive(s.sheetSetup?.tab, 'Google Sheet', s.sheetSetup, FROM, () => [h('b', {}, s.sources.find(x => x.url === s.sheetSetup.url)?.name || 'Google Sheet'), ', tab ', h('b', {}, s.sheetSetup.tab), ' ', h('a', { href: s.sheetSetup.url, target: '_blank', rel: 'noreferrer' }, 'Open')], setupSheet, 'sheet/setup'),
+    archive(s.tableSetup?.table, 'Trino table', s.tableSetup, TFROM, () => [h('b', {}, s.tableSetup.table), ` on ${s.profiles.find(p => p.id === s.tableSetup.profile)?.name || 'a removed connection'}`], setupTable, 'table/setup',
+      h('button', { class: 'plain', title: 'Adds them in one statement. Queries already there are skipped.', onclick: e => run(e.currentTarget, 'Adding…', async () => { const { items } = await api('saved'); if (!items.length) return toast('There are no saved queries yet.'); if (await ask('Add all saved queries?', h('p', {}, `Your ${num(items.length)} saved queries go into the table in one go. Those already there are skipped.`), [['Cancel', null], ['Add', 'yes', 'primary']])) await pushTable(items.map(x => x.id)); }) }, 'Add all saved queries'))].flat();
+}
+/** One place queries are saved to: what it is, what goes where, and the buttons to change or forget it. */
+function archive(on, kind, x, from, where, setup, call, extra) {
+  const label = f => f.from === 'text' ? `"${f.text}"` : from.find(o => o[0] === f.from)?.[1];
+  return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', {}, kind), h('button', { class: on ? 'plain' : 'primary', onclick: async () => { if (await setup()) { toast('Saved. One click now adds a query.'); draw(); } } }, on ? 'Change' : 'Set up'),
+    on ? h('button', { class: 'plain', onclick: async () => { try { app.settings = await api(call, {}); app.sideRefresh('saved'); draw(); } catch (e) { toast(e.message, true); } } }, 'Forget') : null),
+    on ? [h('p', { style: 'margin:6px 0' }, where()), h('details', {}, h('summary', { class: 'soft', style: 'cursor:pointer' }, 'What goes into each column'), h('div', { class: 'f' }, x.fields.flatMap(f => [h('span', {}, f.name), h('span', { class: 'soft' }, label(f))]))), extra ? h('div', { style: 'margin-top:8px' }, extra) : null] : h('div', { class: 'soft' }, kind === 'Trino table' ? 'A table in your own schema. It can be created for you.' : 'A tab in one of your sheets.'));
 }
 
 // --- Claude
@@ -234,17 +251,6 @@ function otherAi(p) {
       h('span'), h('div', {}, act('Test connection', 'Asking…', test)),
       h('span'), rowsBox(p.id, p.name)),
     p.local ? null : h('p', { class: 'soft' }, `Your question, the open SQL, table and column names, errors and any past queries it looks up go to ${p.name}. It charges your own account. For work data, check that your company allows it.`)];
-}
-
-// --- Google Sheet archive
-function sheet() {
-  const x = app.settings.sheetSetup || {}, name = app.settings.sources.find(s => s.url === x.url)?.name;
-  const label = f => f.from === 'text' ? `"${f.text}"` : FROM.find(o => o[0] === f.from)?.[1];
-  return [h('h3', {}, 'Your archive sheet'), h('p', {}, 'Saved queries can be added to a Google Sheet with one click. Each time adds a new row. Changing or deleting a query here never touches the sheet.'),
-    x.tab ? h('div', { class: 'card' }, h('p', { style: 'margin-top:0' }, h('b', {}, name || 'Google Sheet'), ', tab ', h('b', {}, x.tab), ' ', h('a', { href: x.url, target: '_blank', rel: 'noreferrer' }, 'Open')),
-      h('div', { class: 'f' }, x.fields.flatMap(f => [h('span', {}, f.name), h('span', { class: 'soft' }, label(f))]))) : h('p', { class: 'soft' }, 'Not set up yet.'),
-    h('div', { class: 'row' }, h('button', { class: x.tab ? 'plain' : 'primary', onclick: async () => { if (await setupSheet()) { toast('Saved. One click now adds a query.'); draw(); } } }, x.tab ? 'Change' : 'Set up'),
-      x.tab ? h('button', { class: 'plain', onclick: async () => { try { app.settings = await api('sheet/setup', {}); draw(); } catch (e) { toast(e.message, true); } } }, 'Forget this sheet') : null)];
 }
 
 // --- other devices on the network
