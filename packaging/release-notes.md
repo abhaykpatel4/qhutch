@@ -1,4 +1,4 @@
-A local SQL workbench for Trino. It runs on your own computer and opens in your browser. **New in 0.4.6:** save queries to a Trino table with one click, a fix for the first query failing after a break, and a better Mac version.
+A local SQL workbench for Trino. It runs on your own computer and opens in your browser. **New in 0.4.6:** Mac and Linux, pivot tables and charts, more AIs, and saving queries to a Google Sheet or a Trino table with one click.
 
 | Your computer | Download |
 | --- | --- |
@@ -17,7 +17,7 @@ There is nothing else to install. The apps aren't signed, so Windows and Mac ask
 
 GitHub built these files from this source. `SHA256SUMS.txt` lets you check a download.
 
-What changed since 0.3.0:
+What changed since 0.2.0:
 
 - Fixed: the first query after a break could fail with "Couldn't reach …", and work the second time. A query is still never sent twice
 - Fixed: the editor's right-click menu had no background
@@ -26,6 +26,16 @@ What changed since 0.3.0:
 - Mac: saved passwords and keys are now encrypted, with the key in your Keychain. After an update, macOS may ask once whether QHutch may use it; choose **Always Allow**
 - Mac: an icon in the menu bar shows that QHutch is running, with the network address and Quit
 - Clearer file names for each system, for these downloads and for starting from source
+- Mac and Linux versions, next to Windows
+- Pivot tables and charts of the rows you fetched, saved as CSV or PNG
+- The AI panel also works with OpenRouter (sign in), OpenAI, Gemini, Groq, Mistral, DeepSeek, the Claude API, and models on your own computer through Ollama or LM Studio
+- Mistakes are underlined while you type, three more themes, and a left panel that shows full table names and can be hidden (Alt+B)
+- Google Sheet archive: choose the sheet and columns once, then add a query with one click
+- Other devices on your private network can open QHutch, after entering an access code. Off unless you switch it on in Settings, Network
+- Windows: an icon by the clock with the network address and Quit, and icons for the Start menu and desktop
+- Queries fetch 1,000 rows unless you choose another number in Settings, Editor. Downloads offer to fetch the rest
+- Parquet downloads now work in the packaged app
+- QHutch can start by itself when you sign in, on all three systems (Settings, Start and stop)
 - On Linux, saved passwords are readable only by your user but **not encrypted**
 
 The Mac and Linux versions are tested automatically on GitHub's computers. Nobody has used them day to day yet, so please report problems. Security software on work computers may block new unsigned apps, above all when you switch on starting at sign-in; ask your IT team if that happens.
