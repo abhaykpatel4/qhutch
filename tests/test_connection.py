@@ -83,4 +83,26 @@ for method, times in (("POST", 1), ("GET", 2)):
         h.request(method, URL, body=b"insert" if method == "POST" else None); ok = True
     except (OSError, Exception): ok = False
     assert len(GOT) == times and ok == (method == "GET"), (method, GOT, ok)
+# our own server: a browser dropping its connection leaves nothing in the log, a real error still does
+import contextlib, io
+from studio import server
+
+quiet, handled = io.StringIO(), threading.Event()
+class Watched(server.Server):
+    def handle_error(self, *a):
+        super().handle_error(*a); handled.set()
+
+with contextlib.redirect_stderr(quiet):
+    srv = Watched(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    c = socket.create_connection(srv.server_address)
+    c.sendall(b"GET /pi")
+    time.sleep(0.2)
+    c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0))
+    c.close()
+    assert handled.wait(5) and quiet.getvalue() == "", quiet.getvalue()
+    try: raise ValueError("a real one")
+    except ValueError: srv.handle_error(None, ("x", 1))
+    assert "a real one" in quiet.getvalue()
+    srv.shutdown()
 print("Connection checks passed")
