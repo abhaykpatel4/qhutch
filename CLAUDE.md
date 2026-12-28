@@ -25,6 +25,7 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 | Icon by the clock, Start menu and desktop icons | `studio/tray.py`, `studio/shortcuts.py` | Windows only, through ctypes. Tested from source and as the .exe. |
 | System differences | `studio/system.py` | Certificates and library paths. |
 | Packaged apps and release | `packaging/`, `.github/workflows/` | Every push builds and tests Windows, Mac (both chips) and Linux. A `v*` tag publishes them; the M-series file joins later when GitHub has a machine. Without a console, output goes to `app.log` in the data folder. |
+| Website | `docs/` | One page, published by GitHub Pages from `main`. Describe only what the latest release can do, since its links download that. Pictures use made-up data. |
 | Name, tagline, version | `web/brand.json`, `studio/brand.py` | One place to rename the app. |
 | Claude panel backend | `studio/claude.py` | Starts Claude Code; no answer seen yet because its sign-in had expired. |
 | Other AIs in the panel | `studio/ai.py` | Claude API and OpenAI's chat format, with keys, or OpenRouter sign-in. Tested against a stand-in; no real account tried yet. |

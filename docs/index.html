@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QHutch: a free Trino SQL client for Windows, Mac and Linux</title>
+<meta name="description" content="QHutch is a free, open-source SQL client for Trino. It runs on your own computer, with query tabs, live progress, suggestions, pivot charts and CSV, Excel or Parquet downloads.">
+<link rel="canonical" href="https://abhaykpatel4.github.io/qhutch/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0d5c75">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="QHutch">
+<meta property="og:title" content="QHutch: a free SQL client for Trino">
+<meta property="og:description" content="Query tabs, live progress, suggestions, pivot charts and downloads. Runs on your own computer: Windows, Mac and Linux.">
+<meta property="og:url" content="https://abhaykpatel4.github.io/qhutch/">
+<meta property="og:image" content="https://abhaykpatel4.github.io/qhutch/img/social.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "QHutch",
+ "description": "A free, open-source SQL client for Trino that runs on your own computer.",
+ "applicationCategory": "DeveloperApplication", "operatingSystem": "Windows, macOS, Linux",
+ "url": "https://abhaykpatel4.github.io/qhutch/", "downloadUrl": "https://github.com/abhaykpatel4/qhutch/releases/latest",
+ "screenshot": "https://abhaykpatel4.github.io/qhutch/img/workbench.jpg", "license": "https://github.com/abhaykpatel4/qhutch/blob/main/LICENSE",
+ "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}
+</script>
+<style>
+@font-face{font-family:Hanken;src:url(vendor/hanken-grotesk.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--bg:#f1f5f8;--card:#fff;--ink:#15232e;--soft:#4d6070;--line:#d3dde5;--brand:#0d5c75;--on:#fff;--mark:#c98a00;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#16232d;--card:#1c2c38;--ink:#dfe8ee;--soft:#9db0bd;--line:#30444f;--brand:#5cb8d2;--on:#0c1d26;--mark:#f0b429}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Hanken,"Segoe UI",system-ui,sans-serif}
+.w{max-width:1120px;margin:auto;padding:0 24px}
+a{color:var(--brand);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:3px;border-radius:3px}
+header.w{display:flex;align-items:center;gap:24px;padding-top:20px;padding-bottom:20px}
+header .name{display:flex;align-items:center;gap:10px;font-weight:750;font-size:20px;margin-right:auto;color:inherit;text-decoration:none}
+header a:not(.name){color:var(--soft);text-decoration:none}header a:not(.name):hover{color:var(--ink);text-decoration:underline}
+h1{font-size:clamp(34px,5.4vw,58px);line-height:1.06;letter-spacing:-.025em;font-weight:750;margin:48px 0 18px;max-width:17ch;text-wrap:balance}
+h2{font-size:clamp(25px,3vw,33px);line-height:1.18;letter-spacing:-.015em;margin:0 0 12px;text-wrap:balance}
+h3{font-size:18px;margin:0 0 4px}
+p{margin:0 0 14px}
+.lead{font-size:20px;color:var(--soft);max-width:58ch;margin-bottom:26px}
+.get{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.get a{padding:11px 18px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-weight:600}
+.get a:hover{border-color:var(--brand)}
+.get a.main{background:var(--brand);border-color:var(--brand);color:var(--on)}.get a.main:hover{filter:brightness(1.1)}
+.small{font-size:15px;color:var(--soft)}
+figure{margin:0}
+img{display:block;width:100%;height:auto}
+figure img{border:1px solid var(--line);border-radius:10px;box-shadow:0 18px 50px rgba(10,35,48,.16)}
+figcaption{font-size:15px;color:var(--soft);margin-top:12px}
+.hero{margin:44px 0 0}
+section{padding:80px 0 0}
+.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:28px 40px;margin-top:28px}
+.list p{color:var(--soft);margin:0}
+.pair{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:48px;align-items:center}
+.pair p{color:var(--soft)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin-top:18px;background:var(--card);border-radius:8px}
+th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+td a{white-space:nowrap}
+tr:last-child td{border:0}
+th{font-size:15px;color:var(--soft);font-weight:600}
+details{border-bottom:1px solid var(--line);padding:14px 0}
+summary{font-weight:650;font-size:18px;cursor:pointer}
+details p{color:var(--soft);margin:10px 0 2px;max-width:70ch}
+footer{margin-top:80px;border-top:1px solid var(--line);padding:26px 0 44px;color:var(--soft);font-size:15px}
+@media (max-width:820px){.pair{grid-template-columns:1fr;gap:24px}h1{margin-top:28px}section{padding-top:60px}header.w{gap:16px}}
+@media (max-width:620px){header.w{gap:14px}header a.q{display:none}tr:first-child{display:none}tr{display:block;padding:12px 16px;border-bottom:1px solid var(--line)}tr:last-child{border:0}td{display:block;border:0;padding:2px 0}td:first-child{font-weight:650}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="w">
+  <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32" style="width:32px">QHutch</a>
+  <a href="#download">Download</a>
+  <a class="q" href="#questions">Questions</a>
+  <a href="https://github.com/abhaykpatel4/qhutch">GitHub</a>
+</header>
+
+<main class="w">
+  <h1>A Trino SQL client that runs on your own computer</h1>
+  <p class="lead">Write queries, watch them run, and turn the rows into a chart or a file. QHutch opens in your browser and connects straight to your Trino server. No account, and no server to set up.</p>
+  <div class="get">
+    <a class="main" href="#download">Download QHutch</a>
+    <a href="https://github.com/abhaykpatel4/qhutch">View the source</a>
+  </div>
+  <p class="small">Free and open source (MIT), for Windows, Mac and Linux.</p>
+
+  <figure class="hero">
+    <img src="img/workbench.jpg" width="1280" height="800" alt="QHutch with a Trino query in the editor, 4,000 result rows below it, the tables of a schema on the left and a second query running in another tab" fetchpriority="high">
+    <figcaption>One query finished, another at 40% in the next tab. The data in these pictures is made up.</figcaption>
+  </figure>
+
+  <section>
+    <h2>Made for a day of querying</h2>
+    <div class="list">
+      <div><h3>Tabs that run side by side</h3><p>Start a long query and keep working in another tab. Your tabs come back after a restart.</p></div>
+      <div><h3>Live progress, and a real stop</h3><p>See the percentage, splits, rows read, CPU and memory. Kill query ends it on the cluster too.</p></div>
+      <div><h3>Mistakes underlined as you type</h3><p>A missing bracket, a stray comma or a misspelt keyword shows before you run anything.</p></div>
+      <div><h3>Checks before costly queries</h3><p>QHutch asks first when a partition filter is missing, or before a DROP or DELETE.</p></div>
+      <div><h3>Downloads that keep every digit</h3><p>Save results as CSV, Excel, Parquet or JSON lines. Long IDs stay exact.</p></div>
+      <div><h3>Your queries, kept by project</h3><p>Save queries in the app, and add them to your own Google Sheet or Trino table with one click.</p></div>
+    </div>
+  </section>
+
+  <section class="pair">
+    <div>
+      <h2>From rows to a chart in the same window</h2>
+      <p>Group the rows you fetched by day, week or month, split them by a column, and switch between a pivot table and a chart.</p>
+      <p>Save the table as CSV or the chart as PNG.</p>
+    </div>
+    <figure><img src="img/chart.jpg" width="1280" height="800" loading="lazy" alt="Line chart in QHutch: monthly sum of order amounts from January to December 2026, one line for each of seven cities"></figure>
+  </section>
+
+  <section class="pair">
+    <div>
+      <h2>Suggestions from your own tables</h2>
+      <p>Tables, columns and functions come from your Trino server. Joins and filters come from queries you ran before. All of it is worked out on your computer, without AI.</p>
+      <p>Choose a light, paper, dark, green or high-contrast theme.</p>
+    </div>
+    <figure><img src="img/dark.jpg" width="1280" height="800" loading="lazy" alt="QHutch in its dark theme, suggesting Trino date functions while a query is typed, with the results beside it"></figure>
+  </section>
+
+  <section>
+    <h2>AI help, if you want it</h2>
+    <p style="max-width:70ch">The side panel can explain, fix or rewrite the open query with Claude, GPT, Gemini, or a model on your own computer through Ollama or LM Studio. Every change is shown as a before and after that you accept or reject. No query runs without your approval, and the panel is off until you connect an AI.</p>
+  </section>
+
+  <section id="download">
+    <h2>Download</h2>
+    <p>One file, nothing else to install.</p>
+    <div class="scroll"><table>
+      <tr><th>Your computer</th><th>File</th><th>First start</th></tr>
+      <tr><td>Windows</td><td><a href="https://github.com/abhaykpatel4/qhutch/releases/latest/download/QHutch-Windows.exe">QHutch-Windows.exe</a></td><td>Double-click it. If Windows warns you, choose More info, then Run anyway.</td></tr>
+      <tr><td>Mac, M-series chip</td><td><a href="https://github.com/abhaykpatel4/qhutch/releases/latest/download/QHutch-Mac-M-series.zip">QHutch-Mac-M-series.zip</a></td><td>Unzip, move it to Applications and open it. Then press Open Anyway in System Settings, Privacy &amp; Security.</td></tr>
+      <tr><td>Mac, Intel chip</td><td><a href="https://github.com/abhaykpatel4/qhutch/releases/latest/download/QHutch-Mac-Intel.zip">QHutch-Mac-Intel.zip</a></td><td>The same as above.</td></tr>
+      <tr><td>Linux, x86-64</td><td><a href="https://github.com/abhaykpatel4/qhutch/releases/latest/download/QHutch-Linux.tar.gz">QHutch-Linux.tar.gz</a></td><td>Unpack it, then run ./QHutch. Needs glibc 2.35 or newer.</td></tr>
+    </table></div>
+    <p class="small" style="margin-top:14px">The warnings appear because the apps aren't signed. You can also <a href="https://github.com/abhaykpatel4/qhutch#start">run QHutch from source</a> with Python 3.9 or newer, or see <a href="https://github.com/abhaykpatel4/qhutch/releases">all versions</a>.</p>
+  </section>
+
+  <section id="questions">
+    <h2>Questions</h2>
+    <details open><summary>What do I need to use it?</summary><p>The address of a Trino server and a way to sign in to it: a user ID and password, a token, or your company sign-in if the server offers it. Add them under Settings, Connections.</p></details>
+    <details><summary>Where do my data and passwords go?</summary><p>Connections, history and saved queries stay in a folder on your computer. Passwords are encrypted on Windows and Mac; on Linux only file permissions protect them. Queries go to your Trino server, and nothing goes to an AI or to Google unless you connect one.</p></details>
+    <details><summary>Is it free?</summary><p>Yes. QHutch is open source under the MIT licence.</p></details>
+    <details><summary>Can I open it from another device?</summary><p>Yes, on the same private network and with an access code. This is off unless you switch it on, and the connection isn't encrypted, so use it only on a network you trust.</p></details>
+    <details><summary>Does it work with other databases?</summary><p>No, QHutch is made for Trino.</p></details>
+  </section>
+</main>
+
+<footer><div class="w">
+  <p><a href="https://github.com/abhaykpatel4/qhutch">Source on GitHub</a> · <a href="https://github.com/abhaykpatel4/qhutch/issues">Report a problem</a> · <a href="https://github.com/abhaykpatel4/qhutch/blob/main/LICENSE">MIT licence</a></p>
+  <p>Trino is a trademark of the Trino Software Foundation. QHutch is independent and not endorsed by it.</p>
+</div></footer>
+</body>
+</html>

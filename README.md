@@ -4,6 +4,16 @@
 
 A local SQL workbench for [Trino](https://trino.io). It runs on your own computer and opens in your browser. There is no server to set up and no account.
 
+**[Website](https://abhaykpatel4.github.io/qhutch/)** · **[Download](../../releases/latest)**
+
+![QHutch with a Trino query, its result rows, the tables on the left and a second query running in another tab](docs/img/workbench.jpg)
+
+| Pivot tables and charts | Suggestions, in the dark theme |
+| --- | --- |
+| ![Line chart of monthly order amounts for seven cities](docs/img/chart.jpg) | ![Date functions suggested while typing, with the results to the right of the query](docs/img/dark.jpg) |
+
+The data in the pictures is made up.
+
 ## What it does
 
 - **Tabs that run side by side**, and reopen after a restart.
@@ -133,7 +143,7 @@ python tests/test_private.py   # fails if anything personal would be published
 
 To build the app, install PyInstaller and run `packaging\build.bat`, or `packaging/build.sh` on Mac and Linux. To publish a version, change `VERSION` in `studio/brand.py`, then push a matching tag such as `v0.3.1`; GitHub tests, builds and releases it for all three systems.
 
-To rename the app or point it at your own repository, edit `web/brand.json`, `web/icon.svg` and the files in `packaging`.
+To rename the app or point it at your own repository, edit `web/brand.json`, `web/icon.svg` and the files in `packaging`. The website is `docs`, published by GitHub Pages; change its address in `docs/index.html` and `docs/sitemap.xml` too.
 
 ## Credits
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SKIP = {"vendor", "__pycache__", ".git", ".claude", "build", "dist"}
-PUBLIC = r"(docs\.google\.com|accounts\.google\.com|oauth2\.googleapis\.com|sheets\.googleapis\.com|www\.googleapis\.com|claude\.ai|([\w-]+\.)?claude\.com|github\.com|trino\.io|python\.org|www\.python\.org|console\.cloud\.google\.com|openrouter\.ai|(api|platform)\.openai\.com|generativelanguage\.googleapis\.com|aistudio\.google\.com|(api|console)\.(groq\.com|mistral\.ai)|(api|platform)\.deepseek\.com|api\.anthropic\.com|schemas\.\w+\.org|www\.w3\.org|([\w-]+\.)*example\.com|login\.invalid)"
+PUBLIC = r"(docs\.google\.com|accounts\.google\.com|oauth2\.googleapis\.com|sheets\.googleapis\.com|www\.googleapis\.com|claude\.ai|([\w-]+\.)?claude\.com|github\.com|trino\.io|python\.org|www\.python\.org|console\.cloud\.google\.com|openrouter\.ai|(api|platform)\.openai\.com|generativelanguage\.googleapis\.com|aistudio\.google\.com|(api|console)\.(groq\.com|mistral\.ai)|(api|platform)\.deepseek\.com|api\.anthropic\.com|schemas\.\w+\.org|schema\.org|www\.sitemaps\.org|abhaykpatel4\.github\.io|www\.w3\.org|([\w-]+\.)*example\.com|login\.invalid)"
 RULES = {
     "a Google Sheet ID": r"spreadsheets/d/(?=[\w-]*\d)[\w-]{25,}|\b1[\w-]{43}\b",
     "a Google client ID": r"[\w-]+\.apps\.googleusercontent\.com",
