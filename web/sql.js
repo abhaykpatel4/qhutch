@@ -102,7 +102,9 @@ export const meta = {
   },
 };
 const key = n => n.toLowerCase().split('.').slice(-2).join('.');
-const quote = n => /^[a-z_][\w]*$/i.test(n) ? n : `"${n}"`;
+const RESERVED = new Set(`alter and as auto between by case cast constraint create cross cube current_catalog current_date current_path current_role current_schema current_time current_timestamp current_user deallocate delete describe distinct drop else end escape except exists extract false for from full group grouping having in inner insert intersect into is join json_array json_exists json_object json_query json_table json_value left like listagg localtime localtimestamp natural normalize not null on or order outer prepare recursive right rollup select skip table then trim true uescape union unnest using values when where with`.split(' '));
+/** A column or table name as Trino reads it: in double quotes where it needs them. */
+export const quote = n => /^[a-z_][\w]*$/i.test(n) && !RESERVED.has(n.toLowerCase()) ? n : `"${n.replace(/"/g, '""')}"`;
 const full = n => { const p = n.split('.'); return p.length === 1 && meta.schema ? `${meta.catalog}.${meta.schema}.${n}` : p.length === 2 && meta.catalog ? `${meta.catalog}.${n}` : n; };
 
 export function setup(monaco, prefs) {
@@ -134,9 +136,12 @@ export function setup(monaco, prefs) {
   // The editor's menus, lists and pop-ups in the colours of each theme: raised surface, text, chosen line, its text, lines
   const MENU = { 'studio-light': '#ffffff #15232e #cfe6ee #15232e #d3dde5', 'studio-dark': '#223441 #dfe8ee #28566a #ffffff #30444f', 'studio-paper': '#fffaf0 #33291c #f0d9b4 #33291c #dccfb6',
     'studio-midnight': '#171a21 #f4f6fa #1f3d66 #ffffff #2c313d', 'studio-forest': '#23342a #e3ece4 #2f5a3d #ffffff #33483b' };
-  const menus = name => { const [bg, ink, sel, on, line] = MENU[name].split(' '); return { 'menu.background': bg, 'menu.foreground': ink, 'menu.selectionBackground': sel, 'menu.selectionForeground': on, 'menu.separatorBackground': line, 'menu.border': line,
+  // The letters that match what you typed, on a plain row and on the chosen one
+  const MATCH = { 'studio-light': '#0a56a0 #0a4f94', 'studio-dark': '#7fd3ea #a5e6f8', 'studio-paper': '#8a4b16 #7a3d0c', 'studio-midnight': '#8fc0ff #a9d0ff', 'studio-forest': '#9be096 #b9f2b4' };
+  const menus = name => { const [hit, hitOn] = MATCH[name].split(' '), [bg, ink, sel, on, line] = MENU[name].split(' '); return { 'menu.background': bg, 'menu.foreground': ink, 'menu.selectionBackground': sel, 'menu.selectionForeground': on, 'menu.separatorBackground': line, 'menu.border': line,
     'editorWidget.background': bg, 'editorWidget.foreground': ink, 'editorWidget.border': line, 'editorSuggestWidget.background': bg, 'editorSuggestWidget.foreground': ink, 'editorSuggestWidget.border': line, 'editorSuggestWidget.selectedBackground': sel, 'editorSuggestWidget.selectedForeground': on,
-    'editorHoverWidget.background': bg, 'editorHoverWidget.foreground': ink, 'editorHoverWidget.border': line, 'quickInput.background': bg, 'quickInput.foreground': ink, 'quickInputList.focusBackground': sel, 'quickInputList.focusForeground': on, 'list.hoverBackground': sel }; };
+    'editorHoverWidget.background': bg, 'editorHoverWidget.foreground': ink, 'editorHoverWidget.border': line, 'quickInput.background': bg, 'quickInput.foreground': ink, 'quickInputList.focusBackground': sel, 'quickInputList.focusForeground': on, 'list.hoverBackground': sel,
+    'editorSuggestWidget.highlightForeground': hit, 'editorSuggestWidget.focusHighlightForeground': hitOn, 'list.highlightForeground': hit, 'list.focusHighlightForeground': hitOn }; };
   const theme = (name, base, c, bg) => monaco.editor.defineTheme(name, {
     base, inherit: true,
     rules: Object.entries(c).map(([token, v]) => ({ token, foreground: v.split(' ')[0], fontStyle: v.split(' ')[1] || '' })),

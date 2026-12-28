@@ -38,7 +38,7 @@ class AiError(Exception):
 def config(store, pid):
     p, s = BY_ID.get(pid), store.settings()
     if not p:
-        raise AiError("Choose an AI in Settings, AI.")
+        raise AiError("Choose an AI in Settings, AI & MCP.")
     url = (s["aiUrls"].get(pid) or p.get("url", "")).rstrip("/")
     return {**p, "url": url, "model": s["aiModels"].get(pid) or p.get("model", ""), "secret": store.secret_get("ai:" + pid), "rows": rows_allowed(s, pid)}
 
@@ -131,7 +131,7 @@ def explain(c, status, body):
 def reach(c, e):
     if c.get("local"):
         return AiError(f"{c['name']} isn't running on this computer. Start it, then try again.")
-    return AiError(f"Couldn't reach {c['name']} ({type(e).__name__}). Check your internet connection, VPN or the address in Settings, AI.")
+    return AiError(f"Couldn't reach {c['name']} ({type(e).__name__}). Check your internet connection, VPN or the address in Settings, AI & MCP.")
 
 
 def stream(http, c, path, body, chat):
@@ -195,7 +195,7 @@ class SignIn:
     def finish(self, state, code):
         verifier, at = self.waiting.pop(state or "", (None, 0))
         if not verifier or time.time() - at > 600 or not code:
-            raise AiError("That sign-in was cancelled or has expired. Start it again from Settings, AI.")
+            raise AiError("That sign-in was cancelled or has expired. Start it again from Settings, AI & MCP.")
         try:
             st, _, body = Http().request("POST", BY_ID["openrouter"]["url"] + "/auth/keys", {"Content-Type": "application/json"},
                                          json.dumps({"code": code, "code_verifier": verifier, "code_challenge_method": "S256"}).encode(), timeout=30)
@@ -252,9 +252,9 @@ class Chat:
         try:
             c = config(store, pid)
             if c["key"] == "yes" and not c["secret"]:
-                raise AiError(f"Connect {c['name']} first: add a key in Settings, AI.", True)
+                raise AiError(f"Connect {c['name']} first: add a key in Settings, AI & MCP.", True)
             if not c["model"]:
-                raise AiError("Choose a model in Settings, AI.", True)
+                raise AiError("Choose a model in Settings, AI & MCP.", True)
             was = SESSIONS.get(self.session)
             if not was or was[0] != pid:
                 self.session = secrets.token_hex(8)

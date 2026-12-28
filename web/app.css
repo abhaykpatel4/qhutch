@@ -37,7 +37,7 @@ button.primary{background:var(--brand);color:var(--brand-ink);font-weight:650;pa
 button.primary:hover{filter:brightness(1.12)}
 button.plain{border-color:var(--line);background:var(--raise)}
 button.plain:hover{background:var(--hover)}
-button.stop{border-color:var(--bad);color:var(--bad);font-weight:600}
+button.stop{padding-block:5px;border-color:var(--bad);color:var(--bad);font-weight:600}
 button.link{color:var(--brand);padding:0;text-decoration:underline;text-underline-offset:2px}
 button.link:hover{background:none}
 input:not([type=checkbox]):not([type=radio]),select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:4px 8px}
@@ -194,7 +194,10 @@ kbd{font:12px var(--code);border:1px solid var(--line);border-bottom-width:2px;b
 #toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:99;align-items:flex-end}
 .toast{background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:7px;max-width:420px;box-shadow:var(--shadow)}
 .toast.bad{background:var(--bad);color:var(--bg)}
-.toast button{color:inherit;text-decoration:underline}
+/* a notification has the page's colours the other way round, so its button takes a tint of its own text */
+.toast button{color:inherit;text-decoration:underline;margin-left:8px}
+.toast button:hover{background:color-mix(in srgb,currentColor 18%,transparent)}
+.toast button:focus-visible{outline-color:currentColor}
 @media (max-width:900px){#side{width:200px}.mini{display:none}#claude{width:300px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 

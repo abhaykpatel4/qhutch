@@ -16,6 +16,7 @@ export const ACTIONS = [
   ['save', 'Save query', 'Ctrl+S'],
   ['newTab', 'New tab', 'Alt+T'],
   ['closeTab', 'Close tab', 'Alt+W'],
+  ['reopenTab', 'Reopen the last closed tab', 'Alt+Shift+T'],
   ['nextTab', 'Next tab', 'Alt+]'],
   ['prevTab', 'Previous tab', 'Alt+['],
   ['layout', 'Results below or to the right of the query', 'Alt+Shift+R'],

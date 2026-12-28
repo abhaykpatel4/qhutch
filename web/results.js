@@ -1,11 +1,12 @@
 // Results panel: progress strip, rows, summary, stages and download.
 import { $, h, api, toast, ask, menu, num, short, bytes, dur, copy, debounce, icon } from './lib.js';
 import { app, tab, live, curRun, keyFor } from './state.js';
-import { makeGrid } from './grid.js';
+import { makeGrid, copyRun } from './grid.js';
 import { openPivot } from './pivot.js';
+import { resultToSheet } from './push.js';
 
 let sig = null, grid = null;
-const FORMATS = [['CSV', 'csv', 'CSV'], ['Excel (.xlsx)', 'xlsx', 'Excel'], ['CSV in a zip (.zip)', 'zip', 'zip'], ['Parquet', 'parquet', 'Parquet'], ['JSON lines', 'jsonl', 'JSON']]; // the last one used comes back on the button
+const FORMATS = [['CSV', 'csv', 'CSV'], ['Excel (.xlsx)', 'xlsx', 'Excel'], ['CSV (.zip)', 'zip', 'zip'], ['Parquet', 'parquet', 'Parquet'], ['JSON lines', 'jsonl', 'JSON']]; // the last one used comes back on the button
 const LABEL = { waiting: 'Waiting', running: 'Running', finished: 'Finished', failed: 'Failed', cancelled: 'Killed', skipped: 'Skipped', lost: 'No longer kept' };
 
 export function render(force) {
@@ -38,6 +39,7 @@ function bar(t, r, view) {
   const has = r.columns?.length > 0, ended = !live(r);
   const tabBtn = (id, label) => h('button', { role: 'tab', 'aria-selected': String(view === id), onclick: () => { t.view = id; render(); } }, label);
   const out = h('div', { class: 'rbar' }, tabBtn('rows', 'Rows'), tabBtn('summary', 'Summary'), tabBtn('stages', 'Stages'));
+  if (has && r.state !== 'lost') out.append(h('button', { class: 'plain', disabled: !ended || !r.nrows, title: `Copy the rows with their headings, up to ${num(app.settings.copyMax)}, ready to paste into Excel or Sheets`, onclick: e => copyAll(r, e.currentTarget) }, 'Copy'));
   if (t.runs.length > 1) t.runs.forEach((x, i) => out.append(h('button', { class: 'stmt', 'aria-selected': String(i === t.cur), title: x.sql.slice(0, 400), onclick: () => { t.cur = i; t.pinned = true; render(); } },
     `${i + 1}`, x.state === 'failed' ? h('span', { class: 'bad' }, ' failed') : x.state === 'finished' ? h('span', { class: 'ok' }, ' ✓') : x.state === 'skipped' ? ' skipped' : live(x) ? ' …' : '')));
   out.append(h('span', { class: 'grow' }));
@@ -49,7 +51,8 @@ function bar(t, r, view) {
     out.append(h('button', { class: 'plain', disabled: !ended || !r.nrows, title: 'Summarise these rows as a pivot table or a chart', onclick: () => openPivot(r, t.title) }, 'Pivot and chart'));
     const last = FORMATS.find(f => f[1] === localStorage.format) || FORMATS[0], get = f => { localStorage.format = f; download(r, f, t.title); render(true); };
     out.append(h('span', { class: 'duo' }, h('button', { class: 'plain', disabled: !ended, title: `Download these rows as ${last[0]}`, onclick: () => get(last[1]) }, `Download ${last[2]}`),
-      h('button', { class: 'plain', disabled: !ended, title: 'Other file types', 'aria-label': 'Other file types', 'aria-haspopup': 'menu', onclick: e => menu(e.currentTarget, FORMATS.map(([l, f]) => [(f === last[1] ? '✓ ' : '') + l, () => get(f)])) }, '▾')));
+      h('button', { class: 'plain', disabled: !ended, title: 'Other file types', 'aria-label': 'Other file types', 'aria-haspopup': 'menu', onclick: e => menu(e.currentTarget, [...FORMATS.map(([l, f]) => [(f === last[1] ? '✓ ' : '') + l, () => get(f)]),
+        ...(app.remote || !r.nrows ? [] : [['Open in Google Sheets', () => toSheet(r, t.title)]])]) }, '▾')));
   }
   out.append(layoutButton());
   return out;
@@ -57,20 +60,38 @@ function bar(t, r, view) {
 
 const layoutButton = () => { const on = app.beside(), t = on ? 'Show the results below the query' : 'Show the results to the right of the query'; return h('button', { class: 'plain lay', title: `${t} (${keyFor('layout')})`, 'aria-label': t, onclick: () => app.setBeside(!on) }, icon(on ? 'M2.5 3h11v10h-11zM2.5 8.5h11' : 'M2.5 3h11v10h-11zM8.5 3v10')); };
 
-async function download(r, format, name) {
+async function copyAll(r, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const { n, total, full } = await copyRun(r, app.settings.copyMax), rows = `${num(n)} ${n === 1 ? 'row' : 'rows'}`;
+    toast(n < total ? `Copied the first ${num(n)} of ${num(total)} rows${full ? ', as much as the browser handles well' : ''}. Use Download for the rest.` : `Copied ${rows} with headings`);
+    return true;
+  } catch (e) { toast(e.message || "Couldn't copy.", true); return false; } finally { if (btn) btn.disabled = false; }
+}
+
+const toSheet = (r, name) => resultToSheet(r, name, () => copyAll(r), whole);
+
+/** The result to save: when it stopped at the row limit, asks whether to fetch the rest first. Null when cancelled. */
+async function whole(r) {
   if (r.capped) {
-    const what = await ask('Download all rows?', h('p', {}, `Only the first ${num(r.nrows)} rows were fetched. To download everything, the query runs again without a limit.`),
-      [['Cancel', null], [`Only these ${num(r.nrows)}`, 'part'], ['Run again and download all', 'all', 'primary']]);
-    if (!what) return;
+    const what = await ask('Get all rows?', h('p', {}, `Only the first ${num(r.nrows)} rows were fetched. To get everything, the query runs again without a limit.`),
+      [['Cancel', null], [`Only these ${num(r.nrows)}`, 'part'], ['Run again for all rows', 'all', 'primary']]);
+    if (!what) return null;
     if (what === 'all') {
       const t = tab(), ids = await app.rerun(r, 0);
-      if (!ids) return;
+      if (!ids) return null;
       const full = t.runs.find(x => x.id === ids[0]);
       while (live(full)) await new Promise(ok => setTimeout(ok, 300));
-      if (full.state !== 'finished') return;
+      if (full.state !== 'finished') return null;
       r = full;
     }
   }
+  return r;
+}
+
+async function download(r, format, name) {
+  r = await whole(r);
+  if (!r) return;
   try {
     const { url } = await api('run/export', { id: r.id, format, name });
     const a = h('a', { href: url, download: '' });

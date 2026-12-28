@@ -8,7 +8,7 @@ A local SQL workbench for [Trino](https://trino.io). It runs on your own compute
 
 - **Tabs that run side by side**, and reopen after a restart.
 - **Live progress**: percentage, splits, rows and data read, CPU and memory. **Kill query** ends the query on the cluster, not only in the app.
-- **Results** you can sort, search, summarise and download as CSV, Excel, a zipped CSV, Parquet or JSON lines. Long IDs keep every digit. Show them below the query or to its right.
+- **Results** you can sort, search, summarise and download as CSV, Excel, a zipped CSV, Parquet or JSON lines, copy with one click, or open in a new Google Sheet. Long IDs keep every digit. Show them below the query or to its right.
 - **Pivot tables and charts** of the rows you fetched, in a window of their own. Save them as CSV or PNG.
 - **Suggestions** for tables, columns and functions, plus the joins and filters you have used before. They are worked out on your computer, without AI.
 - **Mistakes underlined while you type**, such as a missing bracket, a stray comma or a misspelt keyword. Can be switched off.
@@ -54,7 +54,7 @@ Closing the browser tab doesn't stop the app. Use **Stop QHutch** on the same pa
 
 ## Connect an AI (optional)
 
-The side panel can explain, fix and rewrite the open query. Choose the AI under **Settings, AI**, and switch between connected ones at the top of the panel.
+The side panel can explain, fix and rewrite the open query. Choose the AI under **Settings, AI & MCP**, and switch between connected ones at the top of the panel.
 
 | AI | How to connect |
 | --- | --- |
@@ -67,7 +67,7 @@ The side panel can explain, fix and rewrite the open query. Choose the AI under 
 
 - Every change is a diff you accept or reject, and no query runs without your approval, whichever AI you use.
 - Your question, the open SQL, table and column names, errors and past queries it looks up go to the AI you chose. Result rows (the first 50) go to Claude Code unless you switch that off, and to the others only if you switch it on.
-- Claude Desktop and other apps that support MCP can also work with your open tabs. The same page has the configuration.
+- Claude Desktop and other apps that support MCP can also work with your open tabs. See **Connect AI apps (MCP)** on the same page.
 
 ## Connect Google Sheets (optional)
 
@@ -75,7 +75,9 @@ The side panel can explain, fix and rewrite the open query. Choose the AI under 
 2. Create an OAuth client of type **Desktop app**.
 3. Enter its client ID and secret under **Settings, My queries**, and sign in. The same sign-in serves both reading sheets and adding to one.
 
-The app asks to read sheets only. It asks for permission to edit the first time you add a query to a sheet. It always inserts new rows and never overwrites cells.
+The app asks to read sheets only. It asks for permission to edit the first time you add a query to a sheet or open a result in one. Adding a query always inserts a new row and never overwrites cells.
+
+**Open in Google Sheets**, in the download menu, puts a result into a new sheet and leaves your other sheets alone. The rows are uploaded to your Google Drive, up to 10 million cells. Without a Google sign-in, it can copy the rows and open an empty sheet to paste them into.
 
 ## Save queries to your own archive (optional)
 

@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 from datetime import datetime
 
-from . import ai, claude, export, push, sheets, shortcuts, startup, table
+from . import ai, claude, export, gsheet, push, sheets, shortcuts, startup, table
 from .pivot import PivotError, pivot
 from .lan import ALLOWED, SETTINGS, Lan, private
 from .brand import EMAIL, NAME, REPO, ROOT, SLUG, TAGLINE, VERSION
@@ -297,7 +297,7 @@ class Studio:
             if self.store.settings()["claudeReadsRows"] if rows is None else rows:
                 out["rows"] = r.page(0, 50)["rows"]
             else:
-                out["note"] = "Rows are hidden. The user can allow them in Settings, AI."
+                out["note"] = "Rows are hidden. The user can allow them in Settings, AI & MCP."
             return out
         if tool == "describe_table":
             name = self.full_name(a["table"])
@@ -346,7 +346,7 @@ def public_settings(st):
 def remote_settings(st):
     """What another device gets to see: enough to work, nothing about accounts, links or paths."""
     s = public_settings(st)
-    keep = SETTINGS | {"activeProfile", "rowCap", "partitionGuard", "partitionColumns", "confirmDestructive", "favouriteSchemas", "keys", "googleCanWrite", "googleSignedIn"}
+    keep = SETTINGS | {"activeProfile", "rowCap", "copyMax", "partitionGuard", "partitionColumns", "confirmDestructive", "favouriteSchemas", "keys", "googleCanWrite", "googleSignedIn"}
     return {**{k: v for k, v in s.items() if k in keep}, "sources": [], "claudeReadsRows": False,
             "profiles": [{k: p.get(k) for k in ("id", "name", "catalog", "schema", "readOnly", "color")} for p in s["profiles"]],
             "sheetSetup": {k: s["sheetSetup"][k] for k in ("tab",) if k in s["sheetSetup"]},
@@ -377,6 +377,10 @@ WEB = Web()
 
 class SheetAccess(UserError):
     code = "access"
+
+
+class SheetSignIn(UserError):
+    code = "signin"
 
 
 class AlreadyAdded(UserError):
@@ -628,10 +632,23 @@ class Handler(BaseHTTPRequestHandler):
         run, fmt = self.st.run(b["id"]), b["format"]
         if fmt not in export.MIME:
             raise UserError("Unknown format")
-        stem = re.sub(r"[^\w .-]+", "", b.get("name") or "result").strip()[:60] or "result"
         t = secrets.token_urlsafe(16)
-        self.st.tickets[t] = (run, fmt, f"{stem}_{datetime.now():%Y-%m-%d_%H%M}.{fmt}")
+        self.st.tickets[t] = (run, fmt, f"{self.file_stem(b)}.{fmt}")
         return {"url": "/download?t=" + t}
+
+    @staticmethod
+    def file_stem(b):
+        stem = re.sub(r"[^\w .-]+", "", b.get("name") or "result").strip()[:60] or "result"
+        return f"{stem}_{datetime.now():%Y-%m-%d_%H%M}"
+
+    def api_sheet_result(self, b):
+        """Put a finished result into a new Google Sheet."""
+        run = self.st.run(b["id"])
+        if not self.st.google.signed_in():
+            raise SheetSignIn("Sign in with Google first.")
+        if not self.st.google.can_write():
+            raise SheetAccess("Allow changes to Google Sheets first.")
+        return gsheet.create(self.st.google, run, self.file_stem(b))
 
     def api_meta(self, b):
         st = self.st

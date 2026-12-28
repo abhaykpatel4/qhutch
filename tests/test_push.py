@@ -6,7 +6,7 @@ from pathlib import Path
 os.environ["QHUTCH_HOME"] = tempfile.mkdtemp()
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent)]
 from fake_sheet import LOG, SECTIONS, FakeGoogle
-from studio import push
+from studio import gsheet, push
 from studio.sheets import READ, WRITE, Google, SourceError
 from studio.store import Store
 
@@ -90,4 +90,34 @@ assert (scope(False), scope(True)) == (READ, WRITE)
 st.secret_set("google:refresh", "r"); assert not go.can_write()
 st.put("googleScope", READ); assert not go.can_write()
 st.put("googleScope", WRITE); assert go.can_write()
+# a result goes into a sheet of its own, in parts, with every digit, and the user's sheets stay as they are
+class Result:
+    def __init__(self, cols, rows): self.columns, self.data, self.nrows = [{"name": n, "type": t} for n, t in cols], rows, len(rows)
+    def iter_rows(self): return iter(self.data)
+g = new(); before = {t: g.grid(t) for t in g.t}
+res = Result([("id", "bigint"), ("amt", "decimal(10,2)"), ("day", "date"), ("note", "varchar"), ("ok", "boolean"), ("x", "double")],
+             [[9007199254741003, "49.50", "2026-12-28", "=1+1", True, 1.5], [7, None, None, "z" * 60000, None, "NaN"]] + [[i, "1", "2026-01-01", "a", False, 0.1] for i in range(500)])
+r = gsheet.create(g, res, "Mine", part=2000)
+c = g.made["cells"]
+assert (g.made["title"], g.made["size"], g.made["dates"], r["rows"], r["cut"], len(c)) == ("Mine", (503, 6), [2], 502, 1, 503) and g.made["parts"] > 5, g.made["parts"]
+assert c[1] == ["id", "amt", "day", "note", "ok", "x"] and c[2] == ["9007199254741003", 49.5, (date(2026, 12, 28) - date(1899, 12, 30)).days, "=1+1", True, 1.5], c[2]
+assert c[3][:3] == [7, None, None] and len(c[3][3]) < 50000 and c[3][5] == "NaN" and c[503][0] == 499
+assert {t: g.grid(t) for t in g.t} == before and r["link"].startswith("https://docs.google.com/spreadsheets/d/new")
+
+# too big: nothing is made. A busy Google is asked again; a refusal says how far it came
+big = Result([("a", "integer")] * 20, []); big.nrows = 500_000
+g = new()
+try: gsheet.create(g, big, "Big"); raise SystemExit("should be too big")
+except gsheet.TooBig: assert g.made is None
+real, gsheet.time.sleep, fails = g.call, lambda s: None, []
+def flaky(method, path, data=None):
+    if path.endswith("values:batchUpdate") and len(fails) < limit:
+        fails.append(1); e = SourceError("busy"); e.busy = busy; raise e
+    return real(method, path, data)
+g.call = flaky; small = Result([("a", "integer")], [[1], [2]])
+limit, busy = 2, True
+gsheet.create(g, small, "S"); assert len(fails) == 2 and g.made["cells"][3] == [2]
+fails, limit, busy = [], 9, False
+try: gsheet.create(g, small, "S"); raise SystemExit("should fail")
+except SourceError as e: assert len(fails) == 1 and "0 of 2 rows" in str(e), e
 print("Sheet checks passed")

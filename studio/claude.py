@@ -111,7 +111,7 @@ class Chat:
         try:
             exe = find(s["claudePath"])
             if not exe:
-                raise RuntimeError("Claude Code isn't installed on this computer. See Settings, Claude.")
+                raise RuntimeError("Claude Code isn't installed on this computer. See Settings, AI & MCP.")
             work = HOME / "claude"
             work.mkdir(exist_ok=True)
             (work / "system.txt").write_text(SYSTEM + s["houseStyle"], encoding="utf-8")

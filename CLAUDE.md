@@ -17,6 +17,7 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 | Adding queries to a Trino table | `studio/table.py`, `web/table.js` | Set up once, then one click. Tested against a stand-in Trino, not yet on a real server. |
 | Suggestions from past SQL | `studio/suggest.py` | Joins and next lines work in the editor. Tried on the real query sheet: about 2,600 statements indexed in 2 s. |
 | Google Sheets and file import | `studio/sheets.py` | Google sign-in and live sync work on a real sheet. |
+| Results into a new Google Sheet | `studio/gsheet.py`, `resultToSheet` in `web/push.js` | Tested against a sheet in memory, not yet on a real account. |
 | Adding queries to a sheet | `studio/push.py`, `web/push.js` | Set up once, then one click. Columns are matched by name. Tested against a sheet in memory. |
 | Access from other devices | `studio/lan.py`, `Remote` in `studio/server.py` | Tested, including on real network addresses at GitHub. |
 | Start at sign-in, stop | `studio/startup.py` | Run key, LaunchAgent or autostart file; off by default. Tested from source and packaged. |
@@ -54,7 +55,7 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 ## Rules
 
 - Nothing personal in the project: no company addresses, sheet links, client IDs, emails or real table names, also not as defaults, placeholders or test data. Run `python tests/test_private.py` before every push.
-- Sheets: ask Google for read access only, and for edit access when the user first adds a query. Insert rows, never overwrite. Writes use a fresh connection, so a retry can't add a row twice.
+- Sheets: ask Google for read access only, and for edit access when the user first adds a query. Insert rows, never overwrite. A result only ever goes into a sheet the app has just made (`studio/gsheet.py`). Writes use a fresh connection, so a retry can't add a row twice.
 - Never write a password, token or user ID into code, logs, tests or this file. Secrets go through `Store.secret_set`.
 - The main server listens on 127.0.0.1 only. Keep the host check and the `X-Studio-Token` check.
 - Access from other devices (`studio/lan.py`) is off by default, private addresses only, behind the access code. Other devices may use only the calls in `ALLOWED`; a new API call is closed to them unless added there. Never give them connections, secrets, paths, Claude, network or start-up settings. Run `python tests/test_lan.py` after any change to the server.

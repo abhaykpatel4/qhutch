@@ -1,12 +1,34 @@
 // Result grid. Only the rows and columns on screen exist in the page; the rest is fetched as you scroll.
 import { h, api, toast, menu, num, ask, clip } from './lib.js';
 import { live } from './state.js';
+import { quote as ident } from './sql.js';
 
 const RH = 25, CHUNK = 200, GUTTER = 58, KEEP = 60;
 const MAX_H = 12e6; // browsers cap element height, so very long results scroll proportionally
-const COPY_MAX = 50000;
+const COPY_MAX = 50000, COPY_CHARS = 20e6; // more text than this can freeze the browser
 const numeric = t => /^(tinyint|smallint|integer|bigint|double|real|decimal)/.test(t || '');
 const text = v => v === null || v === undefined ? '' : String(v);
+
+const quote = v => { const t = text(v); return /[\t\r\n"]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+const tsv = r => r.map(quote).join('\t');
+
+/** Copies a result with its headings, sorted and filtered as shown, up to `max` rows. */
+export async function copyRun(run, max) {
+  const { sort = null, desc = false, find = '' } = run.ui || {}, lines = [tsv(run.columns.map(c => c.name))];
+  let total = run.nrows, size = lines[0].length, n = 0, full = false;
+  while (n < Math.min(max, total) && !full) {
+    const got = await api('run/rows', { id: run.id, start: n, count: Math.min(1000, max - n), sort, desc, find });
+    total = got.total;
+    if (!got.rows.length) break;
+    for (const r of got.rows) {
+      const l = tsv(r);
+      if (n && size + l.length > COPY_CHARS) { full = true; break; }
+      lines.push(l); size += l.length + 1; n++;
+    }
+  }
+  await clip(lines.join('\n'));
+  return { n, total, full };
+}
 
 export function makeGrid(run, ui, onSort) {
   const el = h('div', { id: 'grid', tabIndex: 0, role: 'grid', 'aria-label': 'Result rows' });
@@ -38,7 +60,7 @@ export function makeGrid(run, ui, onSort) {
       const grip = h('span', { class: 'rs', onmousedown: e => resize(e, i), onclick: e => e.stopPropagation(), ondblclick: e => { e.stopPropagation(); } });
       const arrow = ui.sort === i ? (ui.desc ? ' ↓' : ' ↑') : '';
       return h('div', { class: 'gh', role: 'columnheader', style: `width:${ui.widths[i]}px`, title: `${c.name}\n${c.type}\nClick to sort`,
-        onclick: () => sort(i), oncontextmenu: e => { e.preventDefault(); ui.sel = { r0: 0, c0: i, r1: total - 1, c1: i }; draw(); cellMenu(e); } },
+        onclick: () => sort(i), oncontextmenu: e => { e.preventDefault(); if (!whole(i)) ui.sel = { r0: 0, c0: i, r1: total - 1, c1: i }; draw(); cellMenu(e); } },
       h('b', {}, c.name + arrow), h('small', {}, c.type), grip);
     }));
   }
@@ -122,7 +144,7 @@ export function makeGrid(run, ui, onSort) {
 
   function drawFoot(s) {
     const parts = [h('span', {}, loading ? 'Loading…' : ui.find ? `${num(total)} of ${num(run.nrows)} rows match` : `${num(total)} rows`), h('span', {}, `${cols.length} columns`)];
-    if (s && (s.r1 > s.r0 || s.c1 > s.c0)) {
+    if (s && total && (s.r1 > s.r0 || s.c1 > s.c0)) {
       parts.push(h('span', {}, `${num((s.r1 - s.r0 + 1) * (s.c1 - s.c0 + 1))} cells selected`));
       if (s.c0 === s.c1 && numeric(cols[s.c0].type) && s.r1 - s.r0 < 5000) {
         let sum = 0, n = 0, ok = true;
@@ -170,24 +192,29 @@ export function makeGrid(run, ui, onSort) {
     if (!s || p.r < s.r0 || p.r > s.r1 || p.c < s.c0 || p.c > s.c1) ui.sel = { r0: p.r, c0: p.c, r1: p.r, c1: p.c };
     draw(); cellMenu(e);
   });
+  /** Is column i part of whole selected columns, as after Ctrl+A? */
+  const whole = i => { const s = ui.sel && box(); return s && s.r0 <= 0 && s.r1 >= total - 1 && i >= s.c0 && i <= s.c1; };
   const cellMenu = e => {
-    const s = box();
-    menu({ getBoundingClientRect: () => ({ left: e.clientX, top: e.clientY, bottom: e.clientY }) }, [
-      ['Copy', () => copySel(false)], ['Copy with headers', () => copySel(true)],
+    const s = box(), names = ['Copy header only', copyNames];
+    menu({ getBoundingClientRect: () => ({ left: e.clientX, top: e.clientY, bottom: e.clientY }) }, !total ? [names] : [
+      ['Copy', () => copySel(false)], ['Copy with headers', () => copySel(true)], names,
       ...(s.c0 === s.c1 ? [['Copy as IN(...) list', copyIn]] : []),
       ...(s.r0 === s.r1 && s.c0 === s.c1 ? [['View value', () => view(s.r0, s.c0)]] : []),
     ]);
   };
   async function selected() {
     const s = box(), end = Math.min(s.r1, s.r0 + COPY_MAX - 1), out = [];
-    for (let i = s.r0; i <= end;) {
+    let size = 0, full = false;
+    const add = r => { const x = r.slice(s.c0, s.c1 + 1); size += x.reduce((n, v) => n + text(v).length + 1, 0); if (out.length && size > COPY_CHARS) full = true; else out.push(x); };
+    for (let i = s.r0; i <= end && !full;) {
       const r = row(i);
-      if (r) { out.push(r); i++; continue; }
+      if (r) { add(r); i++; continue; }
       const got = (await fetchRows(i, Math.min(1000, end - i + 1))).rows;
       if (!got.length) break;
-      out.push(...got); i += got.length;
+      for (const x of got) if (!full) add(x);
+      i += got.length;
     }
-    return { s, rows: out.map(r => r.slice(s.c0, s.c1 + 1)), cut: end < s.r1 };
+    return { s, rows: out, cut: full || end < s.r1 };
   }
   const put = async (t, n, cut) => { await clip(t); toast(cut ? `Copied the first ${num(n)} rows. Use Download for the rest.` : `Copied ${num(n)} ${n === 1 ? 'row' : 'rows'}`); };
   const guard = f => async (...a) => { try { await f(...a); } catch (e) { toast(e.message || "Couldn't copy.", true); } };
@@ -195,10 +222,13 @@ export function makeGrid(run, ui, onSort) {
     if (!ui.sel || !total) return;
     const { s, rows, cut } = await selected();
     const one = rows.length === 1 && s.c0 === s.c1 && !headers;
-    const q = v => { const t = text(v); return !one && /[\t\r\n"]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-    const lines = rows.map(r => r.map(q).join('\t'));
-    if (headers) lines.unshift(cols.slice(s.c0, s.c1 + 1).map(c => q(c.name)).join('\t'));
+    const lines = one ? [text(rows[0][0])] : rows.map(tsv);
+    if (headers) lines.unshift(tsv(cols.slice(s.c0, s.c1 + 1).map(c => c.name)));
     await put(lines.join('\n'), rows.length, cut);
+  });
+  const copyNames = guard(async () => {
+    const s = box(), l = cols.slice(s.c0, s.c1 + 1).map(c => ident(c.name));
+    await clip(l.join(', ')); toast(l.length === 1 ? `Copied ${l[0]}` : `Copied ${num(l.length)} column names`);
   });
   const copyIn = guard(async () => {
     const { s, rows, cut } = await selected();
@@ -215,8 +245,8 @@ export function makeGrid(run, ui, onSort) {
   });
 
   el.addEventListener('keydown', e => {
-    if (!total) return;
     const ctrl = e.ctrlKey || e.metaKey, last = cols.length - 1;
+    if (!total && !(ctrl && e.code === 'KeyA')) return;
     if (ctrl && e.code === 'KeyA') { ui.sel = { r0: 0, c0: 0, r1: total - 1, c1: last }; e.preventDefault(); return draw(); }
     if (ctrl && e.code === 'KeyC') { e.preventDefault(); return copySel(false); }
     const s = ui.sel || (ui.sel = { r0: 0, c0: 0, r1: 0, c1: 0 }), pg = Math.max(1, Math.floor(viewH() / RH) - 1);

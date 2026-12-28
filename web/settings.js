@@ -4,7 +4,7 @@ import { app, ACTIONS, CAPS, THEMES, keyFor, combo, live } from './state.js';
 import { FROM, setupSheet } from './push.js';
 import { FROM as TFROM, setupTable, pushTable } from './table.js';
 
-const PAGES = [['connections', 'Connections', connections], ['editor', 'Editor', editor], ['safety', 'Safety', safety], ['keys', 'Shortcuts', keys], ['queries', 'My queries', queries], ['claude', 'AI', aiPage], ['network', 'Network', network], ['start', 'Start and stop', start], ['about', 'About', about]];
+const PAGES = [['connections', 'Connections', connections], ['editor', 'Editor', editor], ['safety', 'Safety', safety], ['keys', 'Shortcuts', keys], ['queries', 'My queries', queries], ['claude', 'AI & MCP', aiPage], ['network', 'Network', network], ['start', 'Start and stop', start], ['about', 'About', about]];
 const FRESH = { name: '', url: '', user: '', auth: 'password', catalog: '', schema: '', timezone: '', source: '', sessionProps: '', caFile: '', verifyTls: true, readOnly: false };
 const REMOTE = ['editor', 'about']; // what makes sense on another device
 const pages = () => app.remote ? PAGES.filter(p => REMOTE.includes(p[0])) : PAGES;
@@ -94,7 +94,8 @@ function editor() {
     h('span'), check('Underline mistakes while typing', s.lint, v => put({ lint: v }), 'Finds missing brackets, stray commas, misspelt keywords and similar. It works on this computer without asking Trino, so it cannot check table or column names.'),
     h('span'), check('Notify me when a query finishes in the background', s.notify, async v => { if (v && 'Notification' in window && Notification.permission !== 'granted') await Notification.requestPermission(); put({ notify: v }); }, 'Notification' in window && Notification.permission !== 'granted' ? 'Chrome has not been given permission yet. Turn this off and on to allow it.' : ''),
     app.remote ? null : field('Schemas to load', h('textarea', { value: s.favouriteSchemas, placeholder: 'hive.sales\nhive.marketing', spellcheck: false, onchange: e => put({ favouriteSchemas: e.target.value }) }), 'One per line. Their table names are ready as you type.')),
-  app.remote ? null : [h('h3', {}, 'Results'), h('div', { class: 'f' }, field('Rows to fetch', pick(CAPS, s.rowCap, async v => { await put({ rowCap: +v }); app.capChanged(); }), 'A query stops on the cluster once it has this many rows. The Fetch box next to Run changes it until you reload the page.'))],
+  app.remote ? null : [h('h3', {}, 'Results'), h('div', { class: 'f' }, field('Rows to fetch', pick(CAPS, s.rowCap, async v => { await put({ rowCap: +v }); app.capChanged(); }), 'A query stops on the cluster once it has this many rows. The Fetch box next to Run changes it until you reload the page.'),
+    field('Rows to copy', pick([1000, 5000, 10000, 25000, 50000].map(n => [n, num(n) + ' rows']), s.copyMax, v => put({ copyMax: +v })), 'The most the Copy button takes. Larger copies can slow the browser down.'))],
   app.remote ? null : [h('h3', {}, 'Table names'), h('p', {}, 'Table and column names are remembered for 7 days.'),
   h('button', { class: 'plain', onclick: async () => { await api('meta/clear'); app.connChanged(); toast('Names will load again from Trino.'); } }, 'Forget and reload')]].flat();
 }
@@ -151,7 +152,7 @@ function queries() {
   const spare = s.sheetSetup?.url && !s.sources.some(x => x.url === s.sheetSetup.url);
   return [h('h3', {}, 'Google sign-in'),
     s.googleSignedIn ? h('div', { class: 'row' }, h('span', { class: 'ok' }, s.googleCanWrite ? 'Signed in. Can read sheets and add rows.' : 'Signed in. Can only read sheets.'), s.googleCanWrite ? null : h('button', { class: 'plain', onclick: e => run(e.currentTarget, 'Opening Google…', () => google({ write: true })) }, 'Allow adding rows'), h('button', { class: 'plain', onclick: async () => took(await api('google/signout')) }, 'Sign out'))
-      : h('details', {}, h('summary', { style: 'cursor:pointer' }, 'Needed for private sheets, and to add queries to a sheet'), h('p', { style: 'margin-top:8px' }, 'It uses a Google client of type "Desktop app" with the Sheets API turned on.'),
+      : h('details', {}, h('summary', { style: 'cursor:pointer' }, 'Needed for private sheets, to add queries to a sheet and to open results in a new one'), h('p', { style: 'margin-top:8px' }, 'It uses a Google client of type "Desktop app" with the Sheets API turned on.'),
         h('div', { class: 'f' }, field('Client ID', cid), field('Client secret', csec)), h('button', { class: 'plain', onclick: e => run(e.currentTarget, 'Opening Google…', () => google({ clientId: cid.value, clientSecret: csec.value })) }, 'Sign in with Google')),
     h('h3', {}, 'Bring queries in'), h('p', {}, 'Joins, filters and next lines are suggested from your past queries. They are read on this computer, without AI.'),
     s.sources.length ? s.sources.map(x => h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', {}, x.name), x.type === 'gsheet' ? h('button', { class: 'plain', onclick: e => run(e.currentTarget, 'Syncing…', async () => took(await api('source/sync', { id: x.id }))) }, 'Sync now') : null,
@@ -198,12 +199,15 @@ function claude() {
     if (r.signedIn === false) help.replaceChildren(...steps(true));
     else help.replaceChildren(h('details', {}, h('summary', { class: 'soft', style: 'cursor:pointer' }, 'How to connect or sign in again'), steps(true)));
   }).catch(e => { st.className = 'bad'; st.textContent = e.message; });
-  const conf = JSON.stringify({ mcpServers: { [APP.toLowerCase()]: app.bridge } }, null, 2);
   return [st, test, help, h('div', { class: 'f' },
     h('span'), rowsBox('claude', 'Claude'),
     field('Model', h('input', { value: s.claudeModel, placeholder: 'Your Claude Code default', spellcheck: false, onchange: e => put({ claudeModel: e.target.value.trim() }) })),
-    field('Claude Code path', h('input', { value: s.claudePath, placeholder: 'Found automatically', spellcheck: false, onchange: async e => { await put({ claudePath: e.target.value.trim() }); draw(); } }))),
-  h('h3', {}, 'Claude Desktop and other AI apps'), h('p', {}, 'Claude Desktop, and other apps that support MCP, can read your open tabs and propose edits. For Claude Desktop, add this to its configuration file (Settings, Developer, Edit Config). Every run still needs your approval here.'),
+    field('Claude Code path', h('input', { value: s.claudePath, placeholder: 'Found automatically', spellcheck: false, onchange: async e => { await put({ claudePath: e.target.value.trim() }); draw(); } })))];
+}
+/** For AI apps outside the page, whichever AI the side panel uses. */
+function mcp() {
+  const conf = JSON.stringify({ mcpServers: { [APP.toLowerCase()]: app.bridge } }, null, 2);
+  return [h('h3', {}, 'Connect AI apps (MCP)'), h('p', {}, 'Claude Desktop, and other apps that support MCP, can read your open tabs and propose edits. For Claude Desktop, add this to its configuration file (Settings, Developer, Edit Config). Every run still needs your approval here.'),
   h('pre', { class: 'snip' }, conf), h('button', { class: 'plain', onclick: () => copy(conf) }, 'Copy')];
 }
 const aiSet = async b => { app.settings = await api('ai/setup', b); app.aiChanged(); };
@@ -213,7 +217,7 @@ const rowsBox = (id, name) => check(`Let ${name} see result rows`, app.settings.
 function aiPage() {
   const list = app.settings.aiList, p = list.find(x => x.id === app.settings.ai) || list[0];
   return [h('h3', {}, 'AI for the side panel'), h('div', { class: 'f' }, field('Use', pick(list.map(x => [x.id, x.label]), p.id, async id => { try { await aiSet({ id, use: true }); draw(); } catch (e) { toast(e.message, true); } }), 'Whichever you choose, changes come as a diff to accept, and no query runs without your approval.')),
-    ...(p.id === 'claude' ? claude() : otherAi(p)),
+    ...(p.id === 'claude' ? claude() : otherAi(p)), ...mcp(),
     h('h3', {}, 'Your SQL style'), h('div', { class: 'f' }, field('Style', h('textarea', { value: app.settings.houseStyle, style: 'min-height:210px', onchange: e => put({ houseStyle: e.target.value }) }), 'The AI follows this when it writes SQL. The Format button has its own fixed version.'))];
 }
 function otherAi(p) {

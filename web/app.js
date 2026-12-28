@@ -59,34 +59,62 @@ app.activate = id => {
   $('#tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (!document.querySelector('dialog[open]')) app.editor.focus();
 };
+const closed = []; // the latest closed tabs with a query, kept until the page is reloaded
+function reopen(x = closed.at(-1)) {
+  if (!x) return toast('There is no closed tab to bring back.');
+  if (!closed.includes(x)) return;
+  closed.splice(closed.indexOf(x), 1);
+  const back = makeTab(x.d), only = app.tabs.length === 1 && app.tabs[0]; back.runs = x.t.runs; back.cur = x.t.cur; back.view = x.t.view;
+  app.tabs.splice(Math.min(x.i, app.tabs.length), 0, back); app.activate(back.id);
+  // The empty tab that took the place of the last one goes away again.
+  if (only && !only.model.getValue().trim() && !only.runs.length && !only.savedId) { app.tabs.splice(app.tabs.indexOf(only), 1); only.model.dispose(); drawTabs(); saveTabs(); }
+  poll(); // a run that was still going when the tab closed has ended since
+}
 function closeTab(t) {
   const i = app.tabs.indexOf(t), d = { ...snapshot().tabs[i] }, was = busy(t);
   if (was) cancel(t);
   app.tabs.splice(i, 1);
   if (!app.tabs.length) { app.active = null; app.openTab(); } else if (t.id === app.active) { app.active = null; app.activate(app.tabs[Math.min(i, app.tabs.length - 1)].id); } else drawTabs();
   t.model.dispose(); saveTabs();
-  if (d.sql.trim()) toast(`Closed ${t.title}${was ? ' and killed its query' : ''}`, false, ['Undo', () => {
-    const back = makeTab(d); back.runs = t.runs; back.cur = t.cur; back.view = t.view;
-    app.tabs.splice(Math.min(i, app.tabs.length), 0, back); app.activate(back.id);
-  }]);
+  if (!d.sql.trim()) return;
+  const x = { d, i, t };
+  closed.push(x); if (closed.length > 20) closed.shift();
+  toast(`Closed ${t.title}${was ? ' and killed its query' : ''}`, false, ['Undo', () => reopen(x)]);
 }
+/** A tab's element is made once and then only updated: replacing it under the mouse would lose the click. */
+function tabEl(t) {
+  if (t.el) return t.el;
+  const x = h('button', { class: 'x', tabIndex: -1, onclick: e => { e.stopPropagation(); closeTab(t); } }, '×');
+  return t.el = h('div', { class: 'tab', role: 'tab', 'data-id': t.id,
+    onmousedown: e => { if (e.button === 1) e.preventDefault(); }, onauxclick: e => { if (e.button === 1) closeTab(t); },
+    onclick: () => { t.unseen = false; if (t.id !== app.active) app.activate(t.id); },
+    ondblclick: () => rename(t), oncontextmenu: e => { e.preventDefault(); menu(e.currentTarget, [['Rename', () => rename(t)], ['Duplicate', () => { app.activate(t.id); app.openTab({ title: t.title + ' copy', sql: t.model.getValue() || ' ' }); }], ['Add to Google Sheet', () => { app.activate(t.id); save('sheet'); }], ['Add to Trino table', () => { app.activate(t.id); save('table'); }], ...(busy(t) ? [['Kill query', () => cancel(t)]] : []), ['Close', () => closeTab(t)], ['Close other tabs', () => app.tabs.filter(x => x !== t).forEach(closeTab)]]); } },
+  h('span', { class: 'name' }), h('span', { class: 'tp' }), x, h('span', { class: 'bar' }));
+}
+let addTab = null;
 function drawTabs() {
   if ($('#tabs input')) return; // being renamed
-  $('#tabs').replaceChildren(...app.tabs.map(t => {
-    const r = t.runs.find(live) || curRun(t), s = r?.stats || {};
-    const bar = live(r) ? h('span', { class: 'bar', style: `width:${s.totalSplits ? Math.max(4, s.completedSplits / s.totalSplits * 100) : 4}%` }) : r && ['finished', 'failed'].includes(r.state) && t.unseen ? h('span', { class: 'bar ' + r.state }) : null;
-    return h('div', { class: 'tab' + (t.id === app.active ? ' on' : ''), role: 'tab', tabIndex: t.id === app.active ? 0 : -1, 'aria-selected': String(t.id === app.active), title: t.title + '\nDouble-click to rename', 'data-id': t.id,
-      onmousedown: e => { if (e.button === 1) e.preventDefault(); }, onauxclick: e => { if (e.button === 1) closeTab(t); },
-      onclick: e => { t.unseen = false; if (e.detail < 2 && t.id !== app.active) app.activate(t.id); },
-      ondblclick: () => rename(t), oncontextmenu: e => { e.preventDefault(); menu(e.currentTarget, [['Rename', () => rename(t)], ['Duplicate', () => { app.activate(t.id); app.openTab({ title: t.title + ' copy', sql: t.model.getValue() || ' ' }); }], ['Add to Google Sheet', () => { app.activate(t.id); save('sheet'); }], ['Add to Trino table', () => { app.activate(t.id); save('table'); }], ...(busy(t) ? [['Kill query', () => cancel(t)]] : []), ['Close', () => closeTab(t)], ['Close other tabs', () => app.tabs.filter(x => x !== t).forEach(closeTab)]]); } },
-    h('span', { class: 'name' }, t.title), live(r) && results.percent(r) != null ? h('span', { class: 'tp' }, results.percent(r) + '%') : null, h('button', { class: 'x', tabIndex: -1, 'aria-label': `Close ${t.title}`, onclick: e => { e.stopPropagation(); closeTab(t); } }, '×'), bar);
-  }), h('button', { class: 'add', title: `New tab (${keyFor('newTab')})`, 'aria-label': 'New tab', onclick: () => app.openTab() }, '+'));
+  addTab ||= h('button', { class: 'add', 'aria-label': 'New tab', onclick: () => app.openTab() }, '+');
+  addTab.title = `New tab (${keyFor('newTab')})`;
+  for (const t of app.tabs) {
+    const el = tabEl(t), [name, pc, x, bar] = el.children, on = t.id === app.active;
+    const r = t.runs.find(live) || curRun(t), s = r?.stats || {}, p = live(r) ? results.percent(r) : null;
+    el.classList.toggle('on', on); el.tabIndex = on ? 0 : -1; el.setAttribute('aria-selected', String(on)); el.title = t.title + '\nDouble-click to rename';
+    if (name.textContent !== t.title) name.textContent = t.title;
+    x.setAttribute('aria-label', `Close ${t.title}`);
+    pc.hidden = p == null; pc.textContent = p == null ? '' : p + '%';
+    const ended = !live(r) && r && ['finished', 'failed'].includes(r.state) && t.unseen;
+    bar.hidden = !live(r) && !ended; bar.className = 'bar' + (ended ? ' ' + r.state : '');
+    bar.style.width = live(r) ? (s.totalSplits ? Math.max(4, s.completedSplits / s.totalSplits * 100) : 4) + '%' : '';
+  }
+  const want = [...app.tabs.map(tabEl), addTab], box = $('#tabs');
+  if (want.length !== box.children.length || want.some((el, i) => box.children[i] !== el)) box.replaceChildren(...want);
 }
 function rename(t) {
   const el = $(`#tabs [data-id="${t.id}"] .name`);
   if (!el) return;
   let over = false;
-  const end = keep => { if (over) return; over = true; if (keep && box.value.trim()) t.title = box.value.trim().slice(0, 80); box.remove(); drawTabs(); saveTabs(); };
+  const end = keep => { if (over) return; over = true; if (keep && box.value.trim()) t.title = box.value.trim().slice(0, 80); box.replaceWith(el); drawTabs(); saveTabs(); };
   const box = h('input', { value: t.title, 'aria-label': 'Tab name', onblur: () => end(true), onclick: e => e.stopPropagation(), ondblclick: e => e.stopPropagation(), onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); } });
   el.replaceWith(box); box.focus(); box.select();
 }
@@ -103,7 +131,7 @@ app.applySettings = () => {
   monaco.editor.setTheme('studio-' + themeId()); checkSoon();
   app.editor?.updateOptions(app.editorOptions());
   fillCaps();
-  for (const [id, k, t] of [['run', 'run', 'Run the current statement, or the selected text'], ['stop', 'stop', 'Kill the query on the cluster'], ['format', 'format', 'Format'], ['save', 'save', 'Save'], ['claude', 'claude', 'Claude'], ['settings', 'settings', 'Settings']]) $('#btn-' + id).title = `${t} (${keyFor(k)})`;
+  for (const [id, k, t] of [['run', 'run', 'Run the current statement, or the selected text'], ['stop', 'stop', 'Kill the query on the cluster'], ['format', 'format', 'Format'], ['save', 'save', 'Save'], ['claude', 'claude', 'AI panel'], ['settings', 'settings', 'Settings']]) $('#btn-' + id).title = `${t} (${keyFor(k)})`;
   drawConn();
 };
 let marks;
@@ -318,7 +346,7 @@ function wire() {
   $('#catalog').addEventListener('change', e => { const t = tab(); t.catalog = e.target.value.trim(); t.schema = ''; syncTop(); saveTabs(); });
   $('#schema').addEventListener('change', e => { tab().schema = e.target.value.trim(); syncTop(); saveTabs(); });
 
-  const doing = { run: () => run(), runAll: () => run(true), stop: () => busy(tab()) && cancel(tab()), format, save, newTab: () => app.openTab(), closeTab: () => closeTab(tab()), nextTab: () => step(1), prevTab: () => step(-1), layout: () => app.setBeside(!app.beside()), side: () => side.toggle(), claude: () => claude.toggle(), settings: () => openSettings() };
+  const doing = { run: () => run(), runAll: () => run(true), stop: () => busy(tab()) && cancel(tab()), format, save, newTab: () => app.openTab(), closeTab: () => closeTab(tab()), reopenTab: () => reopen(), nextTab: () => step(1), prevTab: () => step(-1), layout: () => app.setBeside(!app.beside()), side: () => side.toggle(), claude: () => claude.toggle(), settings: () => openSettings() };
   addEventListener('keydown', e => { // captured first, so the editor's own shortcuts don't get in the way
     if (document.querySelector('dialog[open]') || e.getModifierState?.('AltGraph')) return;
     const k = combo(e);

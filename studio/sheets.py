@@ -10,7 +10,7 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 API = "https://sheets.googleapis.com/v4/spreadsheets/"
 EXPORT = "https://docs.google.com/spreadsheets/d/"
 READ = "https://www.googleapis.com/auth/spreadsheets.readonly"
-WRITE = "https://www.googleapis.com/auth/spreadsheets"  # asked for only when you first add a query to a sheet
+WRITE = "https://www.googleapis.com/auth/spreadsheets"  # asked for only when you first add a query or put a result in a sheet
 MAX_FILE = 60_000_000
 
 
@@ -200,8 +200,11 @@ class Google:
         if data is None:
             st, _, body = self.http.request(method, API + path, head)
         else:  # a new connection each time: a reused one may retry, and add the row twice
-            st, _, body = Http().request(method, API + path, {**head, "Content-Type": "application/json"}, json.dumps(data).encode())
-        d = json.loads(body or b"{}")
+            st, _, body = Http().request(method, (API + path).rstrip("/"), {**head, "Content-Type": "application/json"}, json.dumps(data).encode())
+        try:
+            d = json.loads(body or b"{}")
+        except ValueError:  # an error page instead of an answer
+            d = {}
         if st == 404:
             raise SourceError("Google can't find that sheet. Check the link.")
         if st == 403:
@@ -209,7 +212,9 @@ class Google:
         if st == 400:
             raise SourceError("Google refused: " + d.get("error", {}).get("message", "bad request")[:300])
         if st != 200:
-            raise SourceError(f"Google answered {st}. Try again in a minute.")
+            e = SourceError(f"Google answered {st}. Try again in a minute.")
+            e.busy = st == 429 or st >= 500
+            raise e
         return d
 
     def fetch(self, url, only=()):

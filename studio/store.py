@@ -28,6 +28,7 @@ DEFAULTS = {
     "theme": "light",
     "fontSize": 13,
     "rowCap": 1000,
+    "copyMax": 10000,
     "ghostText": True,
     "lint": True,
     "partitionGuard": True,

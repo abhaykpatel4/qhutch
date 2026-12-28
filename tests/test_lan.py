@@ -106,7 +106,7 @@ for name in calls - lan.ALLOWED:
     status, d = far(name.replace("_", "/"))
     assert status == 403 and "only possible on the computer" in d["error"], (name, status, d)
     assert far(name)[0] == 403, name
-assert {"lan", "startup", "quit", "profile_save", "claude_send", "claude_signin", "google_start", "sheet_setup", "import", "bridge", "ask_answer"} <= calls - lan.ALLOWED
+assert {"lan", "startup", "quit", "profile_save", "claude_send", "claude_signin", "google_start", "sheet_setup", "sheet_result", "import", "bridge", "ask_answer"} <= calls - lan.ALLOWED
 
 # guessing is slowed down, also for the right code
 st.lan.fails.clear()
