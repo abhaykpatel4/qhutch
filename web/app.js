@@ -318,7 +318,7 @@ function wire() {
   $('#catalog').addEventListener('change', e => { const t = tab(); t.catalog = e.target.value.trim(); t.schema = ''; syncTop(); saveTabs(); });
   $('#schema').addEventListener('change', e => { tab().schema = e.target.value.trim(); syncTop(); saveTabs(); });
 
-  const doing = { run: () => run(), runAll: () => run(true), stop: () => busy(tab()) && cancel(tab()), format, save, newTab: () => app.openTab(), closeTab: () => closeTab(tab()), nextTab: () => step(1), prevTab: () => step(-1), side: () => side.toggle(), claude: () => claude.toggle(), settings: () => openSettings() };
+  const doing = { run: () => run(), runAll: () => run(true), stop: () => busy(tab()) && cancel(tab()), format, save, newTab: () => app.openTab(), closeTab: () => closeTab(tab()), nextTab: () => step(1), prevTab: () => step(-1), layout: () => app.setBeside(!app.beside()), side: () => side.toggle(), claude: () => claude.toggle(), settings: () => openSettings() };
   addEventListener('keydown', e => { // captured first, so the editor's own shortcuts don't get in the way
     if (document.querySelector('dialog[open]') || e.getModifierState?.('AltGraph')) return;
     const k = combo(e);
@@ -331,11 +331,31 @@ function wire() {
 
   // Panel sizes
   const sizes = { side: ['#side', 'width', 130, 600, 1], results: ['#results', 'height', 90, 2000, -1], claude: ['#claude', 'width', 260, 800, -1] };
+  // Results below the query, or to its right when there is room. Each way keeps its own size.
+  const panes = $('#panes'), wanted = () => localStorage.beside === '1', MIN = 560;
+  app.beside = () => panes.classList.contains('beside');
+  const lay = () => {
+    const on = wanted() && panes.clientWidth >= MIN;
+    if (on === app.beside()) return;
+    panes.classList.toggle('beside', on);
+    const bar = $('[data-split=results]'), el = $('#results');
+    bar.classList.toggle('v', on); bar.classList.toggle('h', !on);
+    el.style.width = el.style.height = '';
+    const size = localStorage[on ? 'size-results-right' : 'size-results'];
+    if (size) el.style[on ? 'width' : 'height'] = size;
+    results.render(true);
+  };
+  app.setBeside = on => {
+    localStorage.beside = on ? '1' : '0';
+    lay();
+    if (on && !app.beside()) toast('There is not enough room to the right. Make the window wider, or hide a side panel.');
+  };
   for (const s of document.querySelectorAll('.split')) {
-    const [sel, dim, lo, hi, dir] = sizes[s.dataset.split], el = $(sel), key = 'size-' + s.dataset.split;
-    if (localStorage[key]) el.style[dim] = localStorage[key];
+    const which = s.dataset.split, el = $(sizes[which][0]);
+    if (localStorage['size-' + which]) el.style[sizes[which][1]] = localStorage['size-' + which];
     s.addEventListener('pointerdown', e => {
-      const from = dim === 'width' ? e.clientX : e.clientY, was = el.getBoundingClientRect()[dim], room = dim === 'width' ? innerWidth * 0.6 : $('#work').clientHeight - 130;
+      const right = which === 'results' && app.beside(), [, dim, lo, hi, dir] = right ? ['', 'width', 240, 4000, -1] : sizes[which], key = 'size-' + which + (right ? '-right' : '');
+      const from = dim === 'width' ? e.clientX : e.clientY, was = el.getBoundingClientRect()[dim], room = right ? panes.clientWidth - 222 : dim === 'width' ? innerWidth * 0.6 : $('#work').clientHeight - 130;
       s.setPointerCapture(e.pointerId); s.classList.add('drag');
       let hide = false;
       const move = m => { hide = s.dataset.split === 'side' && was + m.clientX - from < 80; el.style.opacity = hide ? '.4' : ''; el.style[dim] = Math.max(lo, Math.min(hi, room, was + dir * ((dim === 'width' ? m.clientX : m.clientY) - from))) + 'px'; };
@@ -343,6 +363,7 @@ function wire() {
       s.addEventListener('pointermove', move); s.addEventListener('lostpointercapture', up, { once: true });
     });
   }
+  new ResizeObserver(lay).observe(panes);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', app.applySettings);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (unsaved) flush(); } else if (tab()?.unseen) { tab().unseen = false; drawTabs(); } });
   addEventListener('pagehide', () => { // last chance: keepalive lets the request outlive the page

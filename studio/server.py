@@ -471,7 +471,7 @@ class Handler(BaseHTTPRequestHandler):
         tmp = HOME / "results" / f"{ticket}.{fmt}"
         try:
             with open(tmp, "wb") as f:
-                export.write(run, fmt, f)
+                export.write(run, fmt, f, name)
             self.send_response(200)
             self.send_header("Content-Type", export.MIME[fmt])
             self.send_header("Content-Length", str(tmp.stat().st_size))

@@ -56,6 +56,13 @@ try:
             assert len(list(csv.reader(io.StringIO(data.decode("utf-8-sig"))))) == 41
         else:
             assert b"9007199254741003" in zipfile.ZipFile(io.BytesIO(data)).read("xl/worksheets/sheet1.xml")
+    plain = op.open(base + api("run/export", {"id": s["id"], "format": "csv"})["url"]).read()
+    r = op.open(base + api("run/export", {"id": s["id"], "format": "zip", "name": "Mérged ✓"})["url"])
+    z = zipfile.ZipFile(io.BytesIO(r.read()))  # one CSV, the very same bytes, named like the download
+    assert r.headers["Content-Type"] == "application/zip" and z.testzip() is None and len(z.namelist()) == 1
+    assert z.namelist()[0].startswith("Mérged") and z.namelist()[0].endswith(".csv") and z.read(z.namelist()[0]) == plain, z.namelist()
+    try: api("run/export", {"id": s["id"], "format": "tsv"}); raise SystemExit("tab-separated is gone")
+    except urllib.error.HTTPError as e: assert e.code == 400
     s = run("SELECT 1", cap=15)
     assert s["nrows"] == 15 and s["capped"]
     s = run("SELECT boom")

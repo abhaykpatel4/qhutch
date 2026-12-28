@@ -1,23 +1,31 @@
-"""Write a result as CSV, TSV, Excel, JSON lines or Parquet."""
-import csv, io, json, re, zipfile
+"""Write a result as CSV, Excel, a zipped CSV, Parquet or JSON lines."""
+import csv, io, json, re, time, zipfile
 from xml.sax.saxutils import escape
 
 from . import parquet
 from .brand import NAME, VERSION
 from .trino import cell_text, is_numeric
 
-MIME = {"csv": "text/csv; charset=utf-8", "tsv": "text/tab-separated-values; charset=utf-8",
+MIME = {"csv": "text/csv; charset=utf-8", "zip": "application/zip",
         "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "jsonl": "application/x-ndjson; charset=utf-8", "parquet": "application/vnd.apache.parquet"}
 BAD_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff\ud800-\udfff]")
 MAX_ROWS = 1_048_575
 
 
-def write(run, fmt, out):
+def write(run, fmt, out, name="result.zip"):
+    """name: what the download is called; a zip names the CSV inside after it."""
     names = [c["name"] for c in run.columns]
-    if fmt in ("csv", "tsv"):
-        t = io.TextIOWrapper(out, "utf-8-sig" if fmt == "csv" else "utf-8", newline="")
-        w = csv.writer(t, delimiter="," if fmt == "csv" else "\t")
+    if fmt == "zip":
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            inside = zipfile.ZipInfo(re.sub(r"\.zip$", "", name) + ".csv", time.localtime()[:6])
+            inside.compress_type = zipfile.ZIP_DEFLATED
+            inside.external_attr = 0o644 << 16
+            with z.open(inside, "w", force_zip64=True) as f:
+                write(run, "csv", f)
+    elif fmt == "csv":
+        t = io.TextIOWrapper(out, "utf-8-sig", newline="")
+        w = csv.writer(t)
         w.writerow(names)
         for r in run.iter_rows():
             w.writerow([cell_text(v) for v in r])

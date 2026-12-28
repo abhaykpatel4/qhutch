@@ -68,8 +68,9 @@ code,.code{font-family:var(--code);font-size:.92em}
 .split.v::after{inset:0 -4px}.split.h::after{inset:-4px 0}
 .split:hover,.split.drag{background:var(--brand)}
 #work{flex:1;min-width:0;display:flex;flex-direction:column}
-#editor{flex:1;min-height:80px}
-#results{height:46%;min-height:90px;display:flex;flex-direction:column;background:var(--bg)}
+#panes{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+#editor{flex:1;min-height:80px;min-width:0}
+#results{height:46%;min-height:90px;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
 
 /* tabs carry their own query progress */
 #tabs{display:flex;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;flex:none}
@@ -269,3 +270,11 @@ body:has(#offline) #app{height:calc(100% - 42px)}
 .context-view.monaco-menu-container,.context-view.monaco-menu-container.monaco-submenu{background:var(--raise)!important;color:var(--ink);border:1px solid var(--line)!important;border-radius:7px;box-shadow:var(--shadow)!important}
 .context-view.monaco-menu-container::before{display:none!important}
 .context-view.monaco-menu-container>.monaco-scrollable-element{box-shadow:none!important;animation:none!important}
+
+/* results to the right of the query instead of below it */
+#panes.beside{flex-direction:row}
+#panes.beside #editor{min-width:220px}
+#panes.beside #results{height:auto;width:50%;min-width:240px;max-width:calc(100% - 222px);flex:none}
+#panes.beside .rbar input{width:130px;flex:1 1 130px;max-width:260px}
+.lay{padding:4px 7px;display:inline-grid;place-items:center;align-self:stretch}
+.empty .corner{float:right}.empty .corner button{margin:0}

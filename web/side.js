@@ -1,5 +1,5 @@
 // Left panel: table browser, history, saved queries and the query base.
-import { $, h, api, toast, ask, menu, num, dur, debounce, copy } from './lib.js';
+import { $, h, api, toast, ask, menu, num, dur, debounce, copy, icon } from './lib.js';
 import { app, tab, profile } from './state.js';
 import { meta } from './sql.js';
 
@@ -7,7 +7,6 @@ const VIEWS = [['tables', 'Tables'], ['history', 'History'], ['saved', 'Saved'],
 let view = localStorage.side || 'tables', turn = 0;
 const open = new Set();
 
-const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('width', 15); s.setAttribute('height', 15); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', 1.5); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); s.append(p); return s; };
 
 // Pinned: always there. Not pinned: a narrow strip that opens the panel over the editor until you click elsewhere.
 const cls = document.body.classList;

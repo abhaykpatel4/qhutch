@@ -1,11 +1,11 @@
 // Results panel: progress strip, rows, summary, stages and download.
-import { $, h, api, toast, ask, menu, num, short, bytes, dur, copy, debounce } from './lib.js';
+import { $, h, api, toast, ask, menu, num, short, bytes, dur, copy, debounce, icon } from './lib.js';
 import { app, tab, live, curRun, keyFor } from './state.js';
 import { makeGrid } from './grid.js';
 import { openPivot } from './pivot.js';
 
 let sig = null, grid = null;
-const FORMATS = [['CSV', 'csv', 'CSV'], ['Excel (.xlsx)', 'xlsx', 'Excel'], ['Tab-separated', 'tsv', 'TSV'], ['JSON lines', 'jsonl', 'JSON'], ['Parquet', 'parquet', 'Parquet']]; // the last one used comes back on the button
+const FORMATS = [['CSV', 'csv', 'CSV'], ['Excel (.xlsx)', 'xlsx', 'Excel'], ['CSV in a zip (.zip)', 'zip', 'zip'], ['Parquet', 'parquet', 'Parquet'], ['JSON lines', 'jsonl', 'JSON']]; // the last one used comes back on the button
 const LABEL = { waiting: 'Waiting', running: 'Running', finished: 'Finished', failed: 'Failed', cancelled: 'Killed', skipped: 'Skipped', lost: 'No longer kept' };
 
 export function render(force) {
@@ -20,7 +20,7 @@ export function render(force) {
   sig = s;
   grid?.dispose(); grid = null;
   if (!r) {
-    box.replaceChildren(h('div', { class: 'empty' }, app.settings.profiles.length ? `Results appear here. Press Run or ${keyFor('run')}.` : 'Add your Trino connection to start.',
+    box.replaceChildren(h('div', { class: 'empty' }, h('span', { class: 'corner' }, layoutButton()), app.settings.profiles.length ? `Results appear here. Press Run or ${keyFor('run')}.` : 'Add your Trino connection to start.',
       app.settings.profiles.length ? null : h('div', {}, h('button', { class: 'primary', onclick: () => app.openSettings('connections') }, 'Set up connection'))));
     return;
   }
@@ -51,8 +51,11 @@ function bar(t, r, view) {
     out.append(h('span', { class: 'duo' }, h('button', { class: 'plain', disabled: !ended, title: `Download these rows as ${last[0]}`, onclick: () => get(last[1]) }, `Download ${last[2]}`),
       h('button', { class: 'plain', disabled: !ended, title: 'Other file types', 'aria-label': 'Other file types', 'aria-haspopup': 'menu', onclick: e => menu(e.currentTarget, FORMATS.map(([l, f]) => [(f === last[1] ? '✓ ' : '') + l, () => get(f)])) }, '▾')));
   }
+  out.append(layoutButton());
   return out;
 }
+
+const layoutButton = () => { const on = app.beside(), t = on ? 'Show the results below the query' : 'Show the results to the right of the query'; return h('button', { class: 'plain lay', title: `${t} (${keyFor('layout')})`, 'aria-label': t, onclick: () => app.setBeside(!on) }, icon(on ? 'M2.5 3h11v10h-11zM2.5 8.5h11' : 'M2.5 3h11v10h-11zM8.5 3v10')); };
 
 async function download(r, format, name) {
   if (r.capped) {
@@ -111,13 +114,13 @@ export function percent(r) {
 }
 function strip(r) {
   const s = r.stats || {}, tot = s.totalSplits || 0, pct = x => (tot ? Math.min(100, x / tot * 100) : 0) + '%', box = $('#strip');
-  const done = r.state === 'finished' && !tot ? '100%' : pct(s.completedSplits || 0);
+  const whole = r.state === 'finished', done = whole ? '100%' : pct(s.completedSplits || 0); // stopped at the row limit is finished too
   const it = (label, val, title) => h('span', { title: title || '' }, label + ' ', h('b', {}, val));
   if (!box.firstChild) box.append(h('div', { class: 'splits' }, h('i', { class: 'd' }), h('i', { class: 'r' })), h('div', { class: 'stats' }), h('span', { class: 'pct' }));
   const [bar, stats, pc] = box.children, p = percent(r);
   pc.textContent = p == null ? '' : p + '%'; pc.className = 'pct ' + r.state; pc.title = 'Share of the work Trino has finished so far. It can pause or slow down as new stages start.';
   bar.className = 'splits ' + r.state;
-  bar.children[0].style.width = done; bar.children[1].style.width = pct(s.runningSplits || 0);
+  bar.children[0].style.width = done; bar.children[1].style.width = whole ? 0 : pct(s.runningSplits || 0);
   if (stats.contains(document.activeElement) || stats.matches(':active')) return; // don't rebuild under a click
   const q = live(r) && s.state === 'QUEUED';
   stats.replaceChildren(...[

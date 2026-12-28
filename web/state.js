@@ -18,6 +18,7 @@ export const ACTIONS = [
   ['closeTab', 'Close tab', 'Alt+W'],
   ['nextTab', 'Next tab', 'Alt+]'],
   ['prevTab', 'Previous tab', 'Alt+['],
+  ['layout', 'Results below or to the right of the query', 'Alt+Shift+R'],
   ['side', 'Show or hide the left panel', 'Alt+B'],
   ['claude', 'Show or hide the AI panel', 'Alt+A'],
   ['settings', 'Settings', 'Ctrl+,'],
