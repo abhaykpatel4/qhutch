@@ -17,7 +17,7 @@ Checked on Windows in December 2026 against the mocks in `tests/`.
 | Adding queries to a Trino table | `studio/table.py`, `web/table.js` | Set up once, then one click. Tested against a stand-in Trino, not yet on a real server. |
 | Suggestions from past SQL | `studio/suggest.py` | Joins and next lines work in the editor. Tried on the real query sheet: about 2,600 statements indexed in 2 s. |
 | Google Sheets and file import | `studio/sheets.py` | Google sign-in and live sync work on a real sheet. |
-| Results into a new Google Sheet | `studio/gsheet.py`, `resultToSheet` in `web/push.js` | Tested against a sheet in memory, not yet on a real account. |
+| Results into a new Google Sheet | `studio/gsheet.py`, `resultToSheet` in `web/push.js` | Tested against a sheet in memory and with a real account. |
 | Adding queries to a sheet | `studio/push.py`, `web/push.js` | Set up once, then one click. Columns are matched by name. Tested against a sheet in memory. |
 | Access from other devices | `studio/lan.py`, `Remote` in `studio/server.py` | Tested, including on real network addresses at GitHub. |
 | Start at sign-in, stop | `studio/startup.py` | Run key, LaunchAgent or autostart file; off by default. Tested from source and packaged. |

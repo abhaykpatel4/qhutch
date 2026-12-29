@@ -1,4 +1,4 @@
-A local SQL workbench for Trino. It runs on your own computer and opens in your browser. **New in 0.4.6:** Mac and Linux, pivot tables and charts, more AIs, and saving queries to a Google Sheet or a Trino table with one click.
+A local SQL workbench for Trino. It runs on your own computer and opens in your browser. **New in 0.5.2:** results open in Google Sheets or sit beside the query, and copying is one click.
 
 | Your computer | Download |
 | --- | --- |
@@ -17,25 +17,19 @@ There is nothing else to install. The apps aren't signed, so Windows and Mac ask
 
 GitHub built these files from this source. `SHA256SUMS.txt` lets you check a download.
 
-What changed since 0.2.0:
+What changed since 0.4.6:
 
-- Fixed: the first query after a break could fail with "Couldn't reach …", and work the second time. A query is still never sent twice
-- Fixed: the editor's right-click menu had no background
-- Saved queries can be added to a Trino table in your own schema, next to or instead of a Google Sheet. Set it up once in Settings, My queries
-- Settings: "Query base" and "Google Sheet" are now one page, **My queries**
-- Mac: saved passwords and keys are now encrypted, with the key in your Keychain. After an update, macOS may ask once whether QHutch may use it; choose **Always Allow**
-- Mac: an icon in the menu bar shows that QHutch is running, with the network address and Quit
-- Clearer file names for each system, for these downloads and for starting from source
-- Mac and Linux versions, next to Windows
-- Pivot tables and charts of the rows you fetched, saved as CSV or PNG
-- The AI panel also works with OpenRouter (sign in), OpenAI, Gemini, Groq, Mistral, DeepSeek, the Claude API, and models on your own computer through Ollama or LM Studio
-- Mistakes are underlined while you type, three more themes, and a left panel that shows full table names and can be hidden (Alt+B)
-- Google Sheet archive: choose the sheet and columns once, then add a query with one click
-- Other devices on your private network can open QHutch, after entering an access code. Off unless you switch it on in Settings, Network
-- Windows: an icon by the clock with the network address and Quit, and icons for the Start menu and desktop
-- Queries fetch 1,000 rows unless you choose another number in Settings, Editor. Downloads offer to fetch the rest
-- Parquet downloads now work in the packaged app
-- QHutch can start by itself when you sign in, on all three systems (Settings, Start and stop)
-- On Linux, saved passwords are readable only by your user but **not encrypted**
+- **Open in Google Sheets**, in the download menu, puts a result into a new sheet and leaves your other sheets alone. Sign in with Google once under Settings, My queries
+- **Results to the right of the query**, or below it as before (Alt+Shift+R)
+- **Copy** button beside Stages: copies the rows with their headings, up to 10,000. Change the number in Settings, Editor
+- **Copy header only**, in the right-click menu of the results: the column names with commas, ready for a SELECT
+- **Alt+Shift+T** brings back the last closed tab, with its results
+- Downloads can be zipped: **CSV (.zip)**. The tab-separated format is gone
+- Fixed: a click on a tab was sometimes ignored while a query ran
+- Fixed: in the suggestion list, the letters matching what you typed vanished on the chosen row
+- Fixed: the button in a notification was hard to read when pointed at
+- The progress bar is full and green when a query stops at the row limit
+- Suggestions put names such as `order` in double quotes, as Trino needs
+- Settings: "AI" is now **AI & MCP**, and shows how to connect AI apps whichever AI you use
 
-Adding to a Trino table, adding to Google Sheets and the AI services other than Claude Code have been tested against stand-ins, not with every real account or server.
+Adding queries to a Trino table and the AI services other than Claude Code have been tested against stand-ins, not with every real account or server.
