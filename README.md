@@ -143,8 +143,6 @@ python tests/test_private.py   # fails if anything personal would be published
 
 To build the app, install PyInstaller and run `packaging\build.bat`, or `packaging/build.sh` on Mac and Linux. To publish a version, change `VERSION` in `studio/brand.py`, then push a matching tag such as `v0.3.1`; GitHub tests, builds and releases it for all three systems.
 
-To rename the app or point it at your own repository, edit `web/brand.json`, `web/icon.svg` and the files in `packaging`. The website is `docs`, published by GitHub Pages; change its address in `docs/index.html` and `docs/sitemap.xml` too.
-
 ## Credits
 
 [Monaco editor](https://github.com/microsoft/monaco-editor) (MIT), Hanken Grotesk and JetBrains Mono (SIL Open Font License); their licences are in `web/vendor`. Trino is a trademark of the Trino Software Foundation. This project is independent and not endorsed by it.
